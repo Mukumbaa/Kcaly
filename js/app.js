@@ -1,0 +1,642 @@
+import { icon, hydrateIcons } from "./icons.js";
+import {
+  getLocalDateStr,
+  shiftDateStr,
+  parseNum,
+  round1,
+  escapeHtml,
+  showToast,
+  beepSuccess,
+  formatTimeShort
+} from "./utils.js";
+import {
+  getFoodsDb,
+  getLogsDb,
+  getGoals,
+  findFoodByBarcode,
+  saveFood,
+  deleteFood,
+  saveLogEntry,
+  deleteLogEntry,
+  saveGoals,
+  getStats,
+  setOnChangeListener
+} from "./storage.js";
+import {
+  setSyncCallbacks,
+  getSyncState,
+  initPersistentStorage,
+  initFolderSync,
+  checkRepoSeedDb,
+  connectFolder,
+  resumeFolderPermission,
+  disconnectFolder,
+  setAutoSyncEnabled,
+  syncNow,
+  scheduleAutoSync,
+  downloadManualBackup,
+  importManualBackup
+} from "./sync.js";
+import {
+  startCameraScanner,
+  stopCameraScanner,
+  scanBarcodeFromImage,
+  fetchOpenFoodFacts
+} from "./scanner.js";
+
+let editorMode = "log"; // "log" | "db-only"
+let storagePersisted = null;
+
+// --- ELEMENTI DOM ---
+const $ = (id) => document.getElementById(id);
+
+// --- NAVIGAZIONE ---
+function switchTab(tab) {
+  if (tab !== "diary") closeScanner();
+  document.querySelectorAll(".tab-view").forEach((el) => el.classList.remove("active"));
+  document.querySelectorAll(".nav-btn").forEach((el) => el.classList.remove("active"));
+  $(`tab-${tab}`).classList.add("active");
+  document.querySelector(`.nav-btn[data-tab="${tab}"]`).classList.add("active");
+
+  if (tab === "db") renderDbList();
+  if (tab === "settings") renderSettings();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+// --- DATE ---
+function getActiveDate() {
+  const val = $("current-date").value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+  const today = getLocalDateStr();
+  $("current-date").value = today;
+  return today;
+}
+
+function goToday() {
+  $("current-date").value = getLocalDateStr();
+  renderDiary();
+}
+
+function stepDate(delta) {
+  $("current-date").value = shiftDateStr(getActiveDate(), delta);
+  renderDiary();
+}
+
+// --- SCANNER ---
+async function openScanner() {
+  closeEditor();
+  $("scanner-box").classList.remove("hidden");
+  $("scanner-box").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  await startCameraScanner(
+    "reader",
+    async (decodedText) => {
+      beepSuccess();
+      $("scanner-box").classList.add("hidden");
+      await lookupBarcode(decodedText);
+    },
+    (msg) => showToast(msg)
+  );
+}
+
+async function closeScanner() {
+  await stopCameraScanner();
+  $("scanner-box").classList.add("hidden");
+}
+
+async function handleManualBarcode() {
+  const code = $("manual-barcode").value.trim();
+  if (!code) {
+    showToast("Inserisci un codice a barre");
+    return;
+  }
+  await closeScanner();
+  $("manual-barcode").value = "";
+  await lookupBarcode(code);
+}
+
+async function handleScanFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    await stopCameraScanner();
+    const code = await scanBarcodeFromImage(file);
+    beepSuccess();
+    $("scanner-box").classList.add("hidden");
+    await lookupBarcode(code);
+  } catch (_) {
+    showToast("Nessun barcode rilevato nella foto");
+  }
+}
+
+// --- LOOKUP: LOCALE -> OPEN FOOD FACTS -> CUSTOM ---
+async function lookupBarcode(rawBarcode) {
+  const barcode = String(rawBarcode || "").trim();
+  if (!barcode) return;
+
+  const localMatch = findFoodByBarcode(barcode);
+  if (localMatch) {
+    openEditor(localMatch, "local", "log");
+    showToast("Trovato nel tuo archivio");
+    return;
+  }
+
+  if (navigator.onLine) {
+    showToast("Ricerca su Open Food Facts...");
+    const offFood = await fetchOpenFoodFacts(barcode);
+    if (offFood) {
+      openEditor(offFood, "off", "log");
+      return;
+    }
+  }
+
+  openEditor(
+    { id: barcode, barcode, name: "", brand: "", kcal100: "", prot100: "", carb100: "", fat100: "" },
+    "new",
+    "log"
+  );
+  showToast(navigator.onLine ? "Non trovato: crea il cibo" : "Offline: crea il cibo");
+}
+
+async function handleRefetchOff() {
+  const barcode = $("edit-barcode").value.trim();
+  if (!barcode) return;
+  if (!navigator.onLine) {
+    showToast("Connessione assente");
+    return;
+  }
+  showToast("Aggiornamento da Open Food Facts...");
+  const offFood = await fetchOpenFoodFacts(barcode);
+  if (!offFood) {
+    showToast("Prodotto non disponibile su OFF");
+    return;
+  }
+  $("edit-name").value = offFood.name;
+  $("edit-brand").value = offFood.brand;
+  $("edit-kcal100").value = offFood.kcal100;
+  $("edit-prot100").value = offFood.prot100;
+  $("edit-carb100").value = offFood.carb100;
+  $("edit-fat100").value = offFood.fat100;
+  updateLivePreview();
+  showToast("Dati caricati da Open Food Facts");
+}
+
+// --- EDITOR ALIMENTO ---
+function openNewCustomFood() {
+  closeScanner();
+  openEditor(
+    { id: "", barcode: "", name: "", brand: "", kcal100: "", prot100: "", carb100: "", fat100: "" },
+    "new",
+    "log"
+  );
+}
+
+function openEditor(food, sourceType, mode = "log", existingLog = null) {
+  editorMode = mode;
+  const tag = $("editor-source-tag");
+  tag.className = "source-tag";
+
+  if (sourceType === "local") {
+    tag.classList.add("tag-local");
+    tag.innerHTML = `${icon("database", 13)}<span>Database locale</span>`;
+    $("refetch-off-wrap").classList.toggle("hidden", !food.barcode);
+  } else if (sourceType === "off") {
+    tag.classList.add("tag-off");
+    tag.innerHTML = `${icon("globe", 13)}<span>Open Food Facts</span>`;
+    $("refetch-off-wrap").classList.add("hidden");
+  } else {
+    tag.classList.add("tag-new");
+    tag.innerHTML = `${icon("plus", 13)}<span>Nuovo alimento</span>`;
+    $("refetch-off-wrap").classList.add("hidden");
+  }
+
+  $("edit-food-id").value = food.id ?? "";
+  $("edit-log-id").value = existingLog ? existingLog.entryId : "";
+  $("edit-name").value = food.name ?? "";
+  $("edit-brand").value = food.brand ?? "";
+  $("edit-barcode").value = food.barcode ?? "";
+  $("edit-kcal100").value = food.kcal100 ?? "";
+  $("edit-prot100").value = food.prot100 ?? "";
+  $("edit-carb100").value = food.carb100 ?? "";
+  $("edit-fat100").value = food.fat100 ?? "";
+
+  if (mode === "db-only") {
+    $("grams-section").classList.add("hidden");
+    $("preview-box").classList.add("hidden");
+    $("btn-save-food-text").textContent = "Aggiorna alimento";
+  } else {
+    $("grams-section").classList.remove("hidden");
+    $("preview-box").classList.remove("hidden");
+    $("edit-grams").value = existingLog ? existingLog.grams : 100;
+    $("btn-save-food-text").textContent = existingLog ? "Aggiorna voce" : "Salva e aggiungi";
+    updateLivePreview();
+  }
+
+  $("food-editor").classList.remove("hidden");
+  $("food-editor").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function closeEditor() {
+  $("food-editor").classList.add("hidden");
+}
+
+function updateLivePreview() {
+  const factor = parseNum($("edit-grams").value) / 100;
+  const kcal = Math.round(parseNum($("edit-kcal100").value) * factor);
+  const prot = round1(parseNum($("edit-prot100").value) * factor);
+  const carb = round1(parseNum($("edit-carb100").value) * factor);
+  const fat = round1(parseNum($("edit-fat100").value) * factor);
+  $("preview-text").textContent = `${kcal} kcal · P ${prot}g · C ${carb}g · G ${fat}g`;
+}
+
+function handleSaveFood() {
+  const name = $("edit-name").value.trim();
+  if (!name) {
+    showToast("Inserisci il nome dell'alimento");
+    $("edit-name").focus();
+    return;
+  }
+
+  const prevFoodId = $("edit-food-id").value.trim();
+  const existingLogId = $("edit-log-id").value.trim();
+
+  const savedFood = saveFood(
+    {
+      name,
+      brand: $("edit-brand").value.trim(),
+      barcode: $("edit-barcode").value.trim(),
+      kcal100: parseNum($("edit-kcal100").value),
+      prot100: parseNum($("edit-prot100").value),
+      carb100: parseNum($("edit-carb100").value),
+      fat100: parseNum($("edit-fat100").value)
+    },
+    prevFoodId
+  );
+
+  if (editorMode === "db-only") {
+    closeEditor();
+    renderDbList();
+    renderSettingsStats();
+    showToast("Alimento aggiornato");
+    return;
+  }
+
+  const grams = parseNum($("edit-grams").value);
+  if (grams <= 0) {
+    showToast("Inserisci una quantità maggiore di 0");
+    $("edit-grams").focus();
+    return;
+  }
+
+  saveLogEntry(
+    getActiveDate(),
+    {
+      foodId: savedFood.id,
+      barcode: savedFood.barcode,
+      name: savedFood.name,
+      brand: savedFood.brand,
+      grams,
+      kcal100: savedFood.kcal100,
+      prot100: savedFood.prot100,
+      carb100: savedFood.carb100,
+      fat100: savedFood.fat100
+    },
+    existingLogId
+  );
+
+  closeEditor();
+  renderDiary();
+  showToast(existingLogId ? "Voce aggiornata" : "Aggiunto al diario");
+}
+
+// --- RENDERING DIARIO ---
+function setBar(elId, val, goal, baseClass) {
+  const safeGoal = goal > 0 ? goal : 1;
+  const pct = Math.min(100, (val / safeGoal) * 100);
+  const el = $(elId);
+  el.style.width = `${pct}%`;
+  el.className = `progress-fill ${val > safeGoal * 1.02 && elId === "bar-kcal" ? "fill-over" : baseClass}`;
+}
+
+function renderDiary() {
+  const dateStr = getActiveDate();
+  const entries = getLogsDb()[dateStr] || [];
+  const goals = getGoals();
+
+  let totKcal = 0, totProt = 0, totCarb = 0, totFat = 0;
+  for (const e of entries) {
+    totKcal += Number(e.kcal) || 0;
+    totProt += Number(e.prot) || 0;
+    totCarb += Number(e.carb) || 0;
+    totFat += Number(e.fat) || 0;
+  }
+
+  const kcalRounded = Math.round(totKcal);
+  const rem = Math.round((goals.kcal || 0) - totKcal);
+
+  $("tot-kcal").textContent = kcalRounded;
+  $("tot-prot").textContent = round1(totProt);
+  $("tot-carb").textContent = round1(totCarb);
+  $("tot-fat").textContent = round1(totFat);
+
+  $("goal-kcal-label").textContent = goals.kcal;
+  $("goal-prot-label").textContent = goals.prot;
+  $("goal-carb-label").textContent = goals.carb;
+  $("goal-fat-label").textContent = goals.fat;
+
+  const remValEl = $("kcal-rem-val");
+  remValEl.textContent = Math.abs(rem);
+  remValEl.classList.toggle("is-over", rem < 0);
+  $("kcal-rem-lbl").textContent = rem < 0 ? "oltre" : "rimaste";
+
+  setBar("bar-kcal", totKcal, goals.kcal, "fill-primary");
+  setBar("bar-prot", totProt, goals.prot, "fill-blue");
+  setBar("bar-carb", totCarb, goals.carb, "fill-amber");
+  setBar("bar-fat", totFat, goals.fat, "fill-rose");
+
+  $("entries-count").textContent = `${entries.length} ${entries.length === 1 ? "voce" : "voci"}`;
+
+  const listEl = $("diary-list");
+  if (entries.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">Nessun alimento registrato.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = entries
+    .map(
+      (e) => `
+      <div class="item-row">
+        <div class="item-main">
+          <div class="item-title">
+            ${escapeHtml(e.name)}
+            ${e.brand ? `<span class="item-brand">${escapeHtml(e.brand)}</span>` : ""}
+          </div>
+          <div class="item-sub">
+            <span class="item-sub-kcal">${Math.round(e.kcal)} kcal</span>
+            <span>${e.grams}g</span>
+            <span>P ${e.prot} · C ${e.carb} · G ${e.fat}</span>
+          </div>
+        </div>
+        <div class="item-actions">
+          <button type="button" class="icon-btn subtle" data-action="edit-log" data-id="${escapeHtml(e.entryId)}" aria-label="Modifica">
+            ${icon("edit", 16)}
+          </button>
+          <button type="button" class="icon-btn subtle danger" data-action="delete-log" data-id="${escapeHtml(e.entryId)}" aria-label="Elimina">
+            ${icon("trash", 16)}
+          </button>
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
+// --- RENDERING DATABASE LOCALE ---
+function renderDbList() {
+  const allFoods = Object.values(getFoodsDb()).sort((a, b) =>
+    (b.updatedAt || "").localeCompare(a.updatedAt || "")
+  );
+  $("db-count").textContent = allFoods.length;
+
+  const q = $("db-search").value.trim().toLowerCase();
+  const filtered = q
+    ? allFoods.filter(
+        (f) =>
+          (f.name || "").toLowerCase().includes(q) ||
+          (f.brand || "").toLowerCase().includes(q) ||
+          (f.barcode || "").toLowerCase().includes(q)
+      )
+    : allFoods;
+
+  const listEl = $("db-list");
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">${q ? "Nessun risultato." : "Archivio vuoto."}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map(
+      (f) => `
+      <div class="item-row">
+        <div class="item-main">
+          <div class="item-title">
+            ${escapeHtml(f.name)}
+            ${f.brand ? `<span class="item-brand">${escapeHtml(f.brand)}</span>` : ""}
+          </div>
+          <div class="item-sub">
+            <span class="item-sub-kcal">${f.kcal100} kcal</span>
+            <span>/100g</span>
+            <span>P ${f.prot100} · C ${f.carb100} · G ${f.fat100}</span>
+          </div>
+          ${
+            f.barcode
+              ? `<div class="item-barcode">${icon("barcode", 12)}<span>${escapeHtml(f.barcode)}</span></div>`
+              : ""
+          }
+        </div>
+        <div class="item-actions">
+          <button type="button" class="icon-btn accent" data-action="quick-log" data-id="${escapeHtml(f.id)}" aria-label="Aggiungi al diario">
+            ${icon("plus", 16)}
+          </button>
+          <button type="button" class="icon-btn subtle" data-action="edit-food" data-id="${escapeHtml(f.id)}" aria-label="Modifica alimento">
+            ${icon("edit", 16)}
+          </button>
+          <button type="button" class="icon-btn subtle danger" data-action="delete-food" data-id="${escapeHtml(f.id)}" aria-label="Elimina alimento">
+            ${icon("trash", 16)}
+          </button>
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
+// --- IMPOSTAZIONI & SYNC UI ---
+function updateGoalsCalcHint() {
+  const p = parseNum($("set-goal-prot").value);
+  const c = parseNum($("set-goal-carb").value);
+  const f = parseNum($("set-goal-fat").value);
+  const sum = Math.round(p * 4 + c * 4 + f * 9);
+  $("goals-calc-hint").textContent = `Stima dai macro: ${sum} kcal`;
+}
+
+function renderSettingsStats() {
+  const { foodsCount, daysCount } = getStats();
+  $("stat-foods").textContent = foodsCount;
+  $("stat-days").textContent = daysCount;
+  $("stat-persist").textContent =
+    storagePersisted === true ? "Protetto" : storagePersisted === false ? "Standard" : "—";
+}
+
+function renderSettings() {
+  const g = getGoals();
+  $("set-goal-kcal").value = g.kcal;
+  $("set-goal-prot").value = g.prot;
+  $("set-goal-carb").value = g.carb;
+  $("set-goal-fat").value = g.fat;
+  updateGoalsCalcHint();
+  renderSettingsStats();
+  renderSyncUI(getSyncState());
+}
+
+function renderSyncUI(state) {
+  const headerPill = $("header-sync-btn");
+  const headerText = $("header-sync-text");
+  const banner = $("sync-banner");
+  const bannerText = $("sync-banner-text");
+
+  // Header status pill
+  headerPill.className = "status-pill";
+  if (state.status === "disconnected") {
+    headerPill.classList.add("hidden");
+  } else if (state.status === "ok") {
+    headerPill.classList.add("is-ok");
+    headerText.textContent = "Sync";
+  } else if (state.status === "syncing") {
+    headerPill.classList.add("is-syncing");
+    headerText.textContent = "Salvo";
+  } else if (state.status === "pending") {
+    headerPill.classList.add("is-pending");
+    headerText.textContent = "Sync";
+  } else {
+    headerPill.classList.add("pill-warning");
+    headerText.textContent = "Errore";
+  }
+
+  // Banner one-tap riattivazione permesso cartella
+  if (state.status === "pending" && state.folderName) {
+    bannerText.textContent = `Riattiva sync con "${state.folderName}"`;
+    banner.classList.remove("hidden");
+  } else {
+    banner.classList.add("hidden");
+  }
+
+  // Sezione impostazioni
+  $("sync-unsupported-msg").classList.toggle("hidden", state.supported);
+  $("sync-supported-controls").classList.toggle("hidden", !state.supported);
+
+  const badge = $("sync-status-badge");
+  badge.className = "source-tag";
+  if (state.status === "ok") {
+    badge.classList.add("tag-local");
+    badge.textContent = "Attiva";
+  } else if (state.status === "syncing") {
+    badge.classList.add("tag-off");
+    badge.textContent = "Sync...";
+  } else if (state.status === "pending") {
+    badge.classList.add("tag-new");
+    badge.textContent = "Permesso richiesto";
+  } else if (state.status === "error") {
+    badge.classList.add("tag-err");
+    badge.textContent = "Errore";
+  } else {
+    badge.classList.add("tag-muted");
+    badge.textContent = "Non attiva";
+  }
+
+  const connected = state.status !== "disconnected";
+  $("sync-folder-info").classList.toggle("hidden", !connected);
+  $("btn-sync-now").classList.toggle("hidden", !connected);
+  $("sync-extra-controls").classList.toggle("hidden", !connected);
+  $("btn-connect-label").textContent = connected ? "Cambia cartella" : "Scegli cartella";
+
+  if (connected) {
+    $("sync-folder-name").textContent = state.folderName || "—";
+    $("sync-last-time").textContent = formatTimeShort(state.lastSyncAt);
+    $("toggle-autosync").checked = state.autoSyncEnabled;
+  }
+}
+
+function updateOnlineStatus() {
+  $("offline-badge").classList.toggle("hidden", navigator.onLine);
+}
+
+function refreshAllViews() {
+  renderDiary();
+  if ($("tab-db").classList.contains("active")) renderDbList();
+  if ($("tab-settings").classList.contains("active")) renderSettings();
+}
+
+// --- EVENT LISTENERS & DELEGATION ---
+function bindEvents() {
+  // Bottom nav
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  // Header & Banner sync
+  $("header-sync-btn").addEventListener("click", async () => {
+    const st = getSyncState();
+    if (st.status === "pending") {
+      const ok = await resumeFolderPermission();
+      if (ok) showToast("Sync riattivata");
+    } else {
+      switchTab("settings");
+    }
+  });
+
+  $("btn-banner-resume").addEventListener("click", async () => {
+    try {
+      const ok = await resumeFolderPermission();
+      if (ok) showToast("Cartella sincronizzata");
+    } catch (_) {
+      showToast("Permesso negato");
+    }
+  });
+
+  // Date controls
+  $("btn-prev-day").addEventListener("click", () => stepDate(-1));
+  $("btn-next-day").addEventListener("click", () => stepDate(1));
+  $("btn-today").addEventListener("click", goToday);
+  $("current-date").addEventListener("change", renderDiary);
+
+  // Actions
+  $("btn-open-scanner").addEventListener("click", openScanner);
+  $("btn-open-custom").addEventListener("click", openNewCustomFood);
+  $("btn-close-scanner").addEventListener("click", closeScanner);
+  $("btn-manual-barcode").addEventListener("click", handleManualBarcode);
+  $("manual-barcode").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") handleManualBarcode();
+  });
+  $("scan-file-input").addEventListener("change", handleScanFile);
+
+  // Editor
+  $("btn-close-editor").addEventListener("click", closeEditor);
+  $("btn-refetch-off").addEventListener("click", handleRefetchOff);
+  $("btn-save-food").addEventListener("click", handleSaveFood);
+  ["edit-kcal100", "edit-prot100", "edit-carb100", "edit-fat100", "edit-grams"].forEach((id) => {
+    $(id).addEventListener("input", updateLivePreview);
+  });
+  $("quick-grams").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-grams]");
+    if (!btn) return;
+    $("edit-grams").value = btn.dataset.grams;
+    updateLivePreview();
+  });
+
+  // Delegation: Diario
+  $("diary-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    const { action, id } = btn.dataset;
+    const dateStr = getActiveDate();
+
+    if (action === "edit-log") {
+      const entry = (getLogsDb()[dateStr] || []).find((i) => i.entryId === id);
+      if (!entry) return;
+      openEditor(
+        {
+          id: entry.foodId,
+          barcode: entry.barcode || "",
+          name: entry.name,
+          brand: entry.brand || "",
+          kcal100: entry.kcal100,
+          prot100: entry.prot100,
+          carb100: entry.carb100,
+          fat100: entry.fat100
+        },
+        "local",
+        "log",
+        entry
+      );
+    } else if (action === "delete-log") {
+      if (deleteLogEntry(dateStr, id)) {
+   
