@@ -1,0 +1,320 @@
+import { round1, genId } from "./utils.js";
+
+// Chiavi compatibili con la versione precedente (nessuna perdita di dati)
+const KEY_FOODS = "macrotrack_foods_v1";
+const KEY_LOGS = "macrotrack_logs_v1";
+const KEY_GOALS = "macrotrack_goals_v1";
+const KEY_META = "macrotrack_meta_v2";
+
+const DEFAULT_GOALS = { kcal: 2000, prot: 150, carb: 220, fat: 65 };
+
+let onChangeListener = null;
+
+export function setOnChangeListener(fn) {
+  onChangeListener = fn;
+}
+
+function notifyChange() {
+  if (typeof onChangeListener === "function") {
+    onChangeListener();
+  }
+}
+
+function readJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writeJson(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+export function getFoodsDb() {
+  return readJson(KEY_FOODS, {});
+}
+
+export function getLogsDb() {
+  return readJson(KEY_LOGS, {});
+}
+
+export function getGoals() {
+  return { ...DEFAULT_GOALS, ...readJson(KEY_GOALS, {}) };
+}
+
+export function getMeta() {
+  const m = readJson(KEY_META, {});
+  return {
+    goalsUpdatedAt: m.goalsUpdatedAt || "",
+    deletedFoods: m.deletedFoods && typeof m.deletedFoods === "object" ? m.deletedFoods : {},
+    deletedLogs: m.deletedLogs && typeof m.deletedLogs === "object" ? m.deletedLogs : {},
+    autoSyncEnabled: m.autoSyncEnabled !== false,
+    lastSyncAt: m.lastSyncAt || ""
+  };
+}
+
+export function updateMeta(patch) {
+  const next = { ...getMeta(), ...patch };
+  writeJson(KEY_META, next);
+  return next;
+}
+
+export function findFoodByBarcode(rawBarcode) {
+  const barcode = String(rawBarcode || "").trim();
+  if (!barcode) return null;
+  const db = getFoodsDb();
+  return db[barcode] || Object.values(db).find((f) => f && f.barcode === barcode) || null;
+}
+
+export function saveFood(foodData, previousId = "") {
+  const now = new Date().toISOString();
+  const db = getFoodsDb();
+  const meta = getMeta();
+  const barcode = String(foodData.barcode || "").trim();
+  const foodId = barcode || previousId || genId("custom");
+
+  if (previousId && previousId !== foodId && db[previousId]) {
+    delete db[previousId];
+    meta.deletedFoods[previousId] = now;
+  }
+
+  const saved = {
+    id: foodId,
+    barcode,
+    name: String(foodData.name || "").trim(),
+    brand: String(foodData.brand || "").trim(),
+    kcal100: round1(foodData.kcal100),
+    prot100: round1(foodData.prot100),
+    carb100: round1(foodData.carb100),
+    fat100: round1(foodData.fat100),
+    updatedAt: now
+  };
+
+  db[foodId] = saved;
+  delete meta.deletedFoods[foodId];
+
+  writeJson(KEY_FOODS, db);
+  writeJson(KEY_META, meta);
+  notifyChange();
+  return saved;
+}
+
+export function deleteFood(foodId) {
+  const db = getFoodsDb();
+  if (!db[foodId]) return false;
+  const now = new Date().toISOString();
+  const meta = getMeta();
+  delete db[foodId];
+  meta.deletedFoods[foodId] = now;
+  writeJson(KEY_FOODS, db);
+  writeJson(KEY_META, meta);
+  notifyChange();
+  return true;
+}
+
+export function saveLogEntry(dateStr, entryData, existingEntryId = "") {
+  const now = new Date().toISOString();
+  const logs = getLogsDb();
+  const meta = getMeta();
+  if (!Array.isArray(logs[dateStr])) logs[dateStr] = [];
+
+  const entryId = existingEntryId || genId("log");
+  const grams = round1(entryData.grams);
+  const factor = grams / 100;
+
+  const entry = {
+    entryId,
+    foodId: entryData.foodId,
+    barcode: String(entryData.barcode || "").trim(),
+    name: String(entryData.name || "").trim(),
+    brand: String(entryData.brand || "").trim(),
+    grams,
+    kcal100: round1(entryData.kcal100),
+    prot100: round1(entryData.prot100),
+    carb100: round1(entryData.carb100),
+    fat100: round1(entryData.fat100),
+    kcal: round1(entryData.kcal100 * factor),
+    prot: round1(entryData.prot100 * factor),
+    carb: round1(entryData.carb100 * factor),
+    fat: round1(entryData.fat100 * factor),
+    updatedAt: now
+  };
+
+  const idx = logs[dateStr].findIndex((i) => i.entryId === entryId);
+  if (idx >= 0) logs[dateStr][idx] = entry;
+  else logs[dateStr].push(entry);
+
+  delete meta.deletedLogs[entryId];
+  writeJson(KEY_LOGS, logs);
+  writeJson(KEY_META, meta);
+  notifyChange();
+  return entry;
+}
+
+export function deleteLogEntry(dateStr, entryId) {
+  const logs = getLogsDb();
+  if (!Array.isArray(logs[dateStr])) return false;
+  const before = logs[dateStr].length;
+  logs[dateStr] = logs[dateStr].filter((i) => i.entryId !== entryId);
+  if (logs[dateStr].length === before) return false;
+  if (logs[dateStr].length === 0) delete logs[dateStr];
+
+  const meta = getMeta();
+  meta.deletedLogs[entryId] = new Date().toISOString();
+  writeJson(KEY_LOGS, logs);
+  writeJson(KEY_META, meta);
+  notifyChange();
+  return true;
+}
+
+export function saveGoals(newGoals) {
+  const clean = {
+    kcal: Math.max(100, Math.round(newGoals.kcal || DEFAULT_GOALS.kcal)),
+    prot: Math.max(0, round1(newGoals.prot ?? DEFAULT_GOALS.prot)),
+    carb: Math.max(0, round1(newGoals.carb ?? DEFAULT_GOALS.carb)),
+    fat: Math.max(0, round1(newGoals.fat ?? DEFAULT_GOALS.fat))
+  };
+  writeJson(KEY_GOALS, clean);
+  updateMeta({ goalsUpdatedAt: new Date().toISOString() });
+  notifyChange();
+  return clean;
+}
+
+export function exportSnapshot() {
+  const meta = getMeta();
+  return {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    foods: getFoodsDb(),
+    logs: getLogsDb(),
+    goals: getGoals(),
+    meta: {
+      goalsUpdatedAt: meta.goalsUpdatedAt,
+      deletedFoods: meta.deletedFoods,
+      deletedLogs: meta.deletedLogs
+    }
+  };
+}
+
+// Merge bidirezionale sicuro per sync cartella, import JSON e auto-seed repo
+export function mergeSnapshot(incoming) {
+  if (!incoming || typeof incoming !== "object") return { changed: false };
+
+  const localFoods = getFoodsDb();
+  const localLogs = getLogsDb();
+  const localGoals = getGoals();
+  const localMeta = getMeta();
+
+  const incFoods = incoming.foods && typeof incoming.foods === "object" ? incoming.foods : {};
+  const incLogs = incoming.logs && typeof incoming.logs === "object" ? incoming.logs : {};
+  const incMeta = incoming.meta && typeof incoming.meta === "object" ? incoming.meta : {};
+  const incDelFoods = incMeta.deletedFoods && typeof incMeta.deletedFoods === "object" ? incMeta.deletedFoods : {};
+  const incDelLogs = incMeta.deletedLogs && typeof incMeta.deletedLogs === "object" ? incMeta.deletedLogs : {};
+
+  let changed = false;
+
+  // 1. Merge foods
+  for (const [id, food] of Object.entries(incFoods)) {
+    if (!food || typeof food !== "object" || !food.name) continue;
+    const incTime = food.updatedAt || "";
+    const delTime = localMeta.deletedFoods[id] || "";
+    if (delTime && delTime >= incTime) continue;
+
+    const existing = localFoods[id];
+    const exTime = existing ? existing.updatedAt || "" : "";
+    if (!existing || incTime > exTime) {
+      localFoods[id] = { ...food, id: food.id || id };
+      delete localMeta.deletedFoods[id];
+      changed = true;
+    }
+  }
+
+  for (const [id, delTime] of Object.entries(incDelFoods)) {
+    if (!delTime) continue;
+    if (!localMeta.deletedFoods[id] || delTime > localMeta.deletedFoods[id]) {
+      localMeta.deletedFoods[id] = delTime;
+    }
+    const existing = localFoods[id];
+    if (existing && delTime >= (existing.updatedAt || "")) {
+      delete localFoods[id];
+      changed = true;
+    }
+  }
+
+  // 2. Merge logs (per data e per entryId)
+  for (const [dateStr, entries] of Object.entries(incLogs)) {
+    if (!Array.isArray(entries)) continue;
+    const currentList = Array.isArray(localLogs[dateStr]) ? localLogs[dateStr] : [];
+    const byId = new Map(currentList.map((e) => [e.entryId, e]));
+
+    for (const item of entries) {
+      if (!item || typeof item !== "object" || !item.entryId) continue;
+      const incTime = item.updatedAt || "";
+      const delTime = localMeta.deletedLogs[item.entryId] || "";
+      if (delTime && delTime >= incTime) continue;
+
+      const existing = byId.get(item.entryId);
+      const exTime = existing ? existing.updatedAt || "" : "";
+      if (!existing || incTime > exTime) {
+        byId.set(item.entryId, item);
+        delete localMeta.deletedLogs[item.entryId];
+        changed = true;
+      }
+    }
+    if (byId.size > 0) {
+      localLogs[dateStr] = Array.from(byId.values());
+    }
+  }
+
+  for (const [entryId, delTime] of Object.entries(incDelLogs)) {
+    if (!delTime) continue;
+    if (!localMeta.deletedLogs[entryId] || delTime > localMeta.deletedLogs[entryId]) {
+      localMeta.deletedLogs[entryId] = delTime;
+    }
+    for (const [dateStr, list] of Object.entries(localLogs)) {
+      if (!Array.isArray(list)) continue;
+      const filtered = list.filter((item) => {
+        if (item.entryId !== entryId) return true;
+        if (delTime >= (item.updatedAt || "")) {
+          changed = true;
+          return false;
+        }
+        return true;
+      });
+      if (filtered.length > 0) localLogs[dateStr] = filtered;
+      else delete localLogs[dateStr];
+    }
+  }
+
+  // 3. Merge goals
+  let nextGoals = localGoals;
+  const incGoalsTime = incMeta.goalsUpdatedAt || "";
+  if (incoming.goals && typeof incoming.goals === "object") {
+    const localHasTime = Boolean(localMeta.goalsUpdatedAt);
+    if ((!localHasTime && !incGoalsTime && Object.keys(localFoods).length === 0) || incGoalsTime > (localMeta.goalsUpdatedAt || "")) {
+      nextGoals = { ...DEFAULT_GOALS, ...incoming.goals };
+      if (incGoalsTime) localMeta.goalsUpdatedAt = incGoalsTime;
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    writeJson(KEY_FOODS, localFoods);
+    writeJson(KEY_LOGS, localLogs);
+    writeJson(KEY_GOALS, nextGoals);
+    writeJson(KEY_META, localMeta);
+  }
+
+  return { changed };
+}
+
+export function getStats() {
+  const foodsCount = Object.keys(getFoodsDb()).length;
+  const daysCount = Object.values(getLogsDb()).filter((arr) => Array.isArray(arr) && arr.length > 0).length;
+  return { foodsCount, daysCount };
+}
