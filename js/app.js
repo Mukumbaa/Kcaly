@@ -639,4 +639,138 @@ function bindEvents() {
       );
     } else if (action === "delete-log") {
       if (deleteLogEntry(dateStr, id)) {
-   
+        renderDiary();
+        showToast("Voce eliminata");
+      }
+    }
+  });
+
+  // DB tab
+  $("btn-db-new").addEventListener("click", () => {
+    switchTab("diary");
+    openNewCustomFood();
+  });
+  $("db-search").addEventListener("input", renderDbList);
+
+  // Delegation: Database alimenti
+  $("db-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    const { action, id } = btn.dataset;
+    const food = getFoodsDb()[id];
+
+    if (action === "quick-log" && food) {
+      switchTab("diary");
+      openEditor(food, "local", "log");
+    } else if (action === "edit-food" && food) {
+      switchTab("diary");
+      openEditor(food, "local", "db-only");
+    } else if (action === "delete-food") {
+      if (deleteFood(id)) {
+        renderDbList();
+        renderSettingsStats();
+        showToast("Alimento eliminato");
+      }
+    }
+  });
+
+  // Settings: Sync cartella
+  $("btn-connect-folder").addEventListener("click", async () => {
+    try {
+      const res = await connectFolder();
+      if (res.ok) {
+        showToast(res.mergedChanged ? "Cartella collegata e dati fusi" : "Cartella collegata");
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      showToast("Impossibile accedere alla cartella");
+    }
+  });
+
+  $("btn-sync-now").addEventListener("click", async () => {
+    const res = await syncNow();
+    if (res.ok) {
+      showToast(res.mergedChanged ? "Sincronizzato (nuovi dati importati)" : "Già aggiornato");
+    } else if (!res.pending) {
+      showToast("Errore durante la sincronizzazione");
+    }
+  });
+
+  $("toggle-autosync").addEventListener("change", (e) => {
+    setAutoSyncEnabled(e.target.checked);
+  });
+
+  $("btn-disconnect-folder").addEventListener("click", async () => {
+    await disconnectFolder();
+    showToast("Cartella scollegata");
+  });
+
+  // Settings: Goals
+  ["set-goal-prot", "set-goal-carb", "set-goal-fat"].forEach((id) => {
+    $(id).addEventListener("input", updateGoalsCalcHint);
+  });
+  $("btn-save-goals").addEventListener("click", () => {
+    saveGoals({
+      kcal: parseNum($("set-goal-kcal").value),
+      prot: parseNum($("set-goal-prot").value),
+      carb: parseNum($("set-goal-carb").value),
+      fat: parseNum($("set-goal-fat").value)
+    });
+    renderDiary();
+    showToast("Obiettivi salvati");
+  });
+
+  // Backup manuale
+  $("btn-export-json").addEventListener("click", () => {
+    downloadManualBackup();
+    showToast("Backup esportato");
+  });
+
+  $("import-json-input").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const changed = await importManualBackup(file);
+      showToast(changed ? "Backup importato e fuso" : "Nessuna novità nel backup");
+    } catch (_) {
+      showToast("File JSON non valido");
+    }
+  });
+
+  // Stato rete e sicurezza fotocamera in background
+  window.addEventListener("online", updateOnlineStatus);
+  window.addEventListener("offline", updateOnlineStatus);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) closeScanner();
+  });
+}
+
+// --- BOOT ---
+async function init() {
+  hydrateIcons();
+  setOnChangeListener(() => scheduleAutoSync());
+  setSyncCallbacks({
+    onStatus: renderSyncUI,
+    onMerged: () => {
+      refreshAllViews();
+      showToast("Database locale aggiornato");
+    }
+  });
+
+  bindEvents();
+  updateOnlineStatus();
+  goToday();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+
+  storagePersisted = await initPersistentStorage();
+  await initFolderSync();
+  await checkRepoSeedDb();
+}
+
+init();
