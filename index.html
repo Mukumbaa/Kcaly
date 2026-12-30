@@ -2,1238 +2,395 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#10b981" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>MacroTrack Locale</title>
+  <title>MacroTrack</title>
   <link rel="manifest" href="./manifest.json" />
-  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --card-2: #273549;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --primary: #10b981;
-      --primary-dark: #059669;
-      --blue: #38bdf8;
-      --amber: #f59e0b;
-      --rose: #f43f5e;
-      --border: #334155;
-      --radius: 14px;
-    }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding-bottom: 84px;
-    }
-    header {
-      background: var(--card);
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    header h1 {
-      margin: 0;
-      font-size: 1.15rem;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .badge-offline {
-      font-size: 0.72rem;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: rgba(245, 158, 11, 0.2);
-      color: var(--amber);
-      display: none;
-    }
-    .container {
-      max-width: 640px;
-      margin: 0 auto;
-      padding: 14px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      margin-bottom: 14px;
-    }
-    .date-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .date-bar button {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 8px 14px;
-      border-radius: 10px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .date-bar input[type="date"] {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 8px 10px;
-      border-radius: 10px;
-      font-size: 0.95rem;
-      font-family: inherit;
-    }
-    .kcal-hero {
-      text-align: center;
-      margin-bottom: 14px;
-    }
-    .kcal-hero .big {
-      font-size: 2.2rem;
-      font-weight: 800;
-      color: var(--primary);
-      line-height: 1.1;
-    }
-    .kcal-hero .sub {
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-    .progress-bg {
-      width: 100%;
-      height: 8px;
-      background: var(--bg);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-top: 6px;
-    }
-    .progress-fill {
-      height: 100%;
-      background: var(--primary);
-      transition: width 0.25s ease;
-    }
-    .macro-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-top: 12px;
-    }
-    .macro-box {
-      background: var(--bg);
-      padding: 10px;
-      border-radius: 10px;
-      text-align: center;
-    }
-    .macro-box .label {
-      font-size: 0.75rem;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    .macro-box .val {
-      font-size: 1.05rem;
-      font-weight: 700;
-    }
-    .action-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .btn {
-      border: none;
-      border-radius: 12px;
-      padding: 12px 14px;
-      font-size: 0.95rem;
-      font-weight: 700;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      color: #fff;
-      background: var(--primary);
-    }
-    .btn:active { transform: scale(0.98); }
-    .btn-secondary { background: var(--card-2); border: 1px solid var(--border); color: var(--text); }
-    .btn-danger { background: rgba(244, 63, 94, 0.18); color: var(--rose); border: 1px solid rgba(244, 63, 94, 0.35); }
-    .btn-sm { padding: 6px 10px; font-size: 0.8rem; border-radius: 8px; }
-    .btn-full { width: 100%; }
-
-    /* Scanner */
-    #scanner-box { display: none; }
-    #reader {
-      width: 100%;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #000;
-      margin-bottom: 10px;
-    }
-    .inline-input {
-      display: flex;
-      gap: 8px;
-      margin-top: 8px;
-    }
-    input[type="text"], input[type="number"], input[type="search"] {
-      width: 100%;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 0.95rem;
-      font-family: inherit;
-    }
-    input:focus {
-      outline: none;
-      border-color: var(--primary);
-    }
-
-    /* Form Alimento */
-    #food-editor { display: none; }
-    .source-tag {
-      display: inline-block;
-      font-size: 0.78rem;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      margin-bottom: 10px;
-    }
-    .tag-local { background: rgba(16, 185, 129, 0.2); color: var(--primary); }
-    .tag-off { background: rgba(56, 189, 248, 0.2); color: var(--blue); }
-    .tag-new { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
-
-    .form-group { margin-bottom: 10px; }
-    .form-group label {
-      display: block;
-      font-size: 0.8rem;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .quick-grams {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 6px;
-    }
-    .quick-grams button {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 5px 10px;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      cursor: pointer;
-    }
-    .preview-calc {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      margin: 12px 0;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.9rem;
-    }
-
-    /* Liste */
-    .item-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .item-row:last-child { border-bottom: none; padding-bottom: 0; }
-    .item-title { font-weight: 700; font-size: 0.95rem; }
-    .item-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
-    .item-actions { display: flex; gap: 6px; flex-shrink: 0; }
-
-    /* Bottom Nav */
-    nav.bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      background: var(--card);
-      border-top: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      z-index: 30;
-    }
-    nav.bottom-nav button {
-      background: none;
-      border: none;
-      color: var(--muted);
-      padding: 10px 6px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
-    }
-    nav.bottom-nav button.active { color: var(--primary); }
-    .tab-view { display: none; }
-    .tab-view.active { display: block; }
-    .toast {
-      position: fixed;
-      top: 66px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #0f172a;
-      border: 1px solid var(--primary);
-      color: var(--text);
-      padding: 10px 16px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      z-index: 50;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-      display: none;
-    }
-  </style>
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script type="module" src="./js/app.js"></script>
 </head>
 <body>
 
-<header>
-  <h1>🥗 MacroTrack</h1>
-  <span id="offline-badge" class="badge-offline">Offline (DB Locale)</span>
-</header>
-
-<div id="toast" class="toast"></div>
-
-<div class="container">
-
-  <!-- TAB 1: DIARIO GIORNALIERO -->
-  <section id="tab-diary" class="tab-view active">
-    <div class="date-bar">
-      <button type="button" onclick="changeDate(-1)">◀</button>
-      <input type="date" id="current-date" onchange="renderDiary()" />
-      <button type="button" onclick="changeDate(1)">▶</button>
-      <button type="button" onclick="goToday()">Oggi</button>
-    </div>
-
-    <div class="card">
-      <div class="kcal-hero">
-        <div class="big"><span id="tot-kcal">0</span> <small style="font-size:1rem;font-weight:600;">kcal</small></div>
-        <div class="sub">Obiettivo: <span id="goal-kcal-label">2000</span> kcal</div>
-        <div class="progress-bg"><div id="bar-kcal" class="progress-fill" style="width:0%"></div></div>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./assets/icon.svg" alt="" class="brand-icon" width="24" height="24" />
+        <span class="brand-title">MacroTrack</span>
       </div>
-      <div class="macro-grid">
-        <div class="macro-box">
-          <div class="label">Proteine</div>
-          <div class="val" style="color:var(--blue)"><span id="tot-prot">0</span>g</div>
-          <div class="sub" style="font-size:0.72rem">/ <span id="goal-prot-label">150</span>g</div>
-          <div class="progress-bg"><div id="bar-prot" class="progress-fill" style="width:0%;background:var(--blue)"></div></div>
-        </div>
-        <div class="macro-box">
-          <div class="label">Carboidrati</div>
-          <div class="val" style="color:var(--amber)"><span id="tot-carb">0</span>g</div>
-          <div class="sub" style="font-size:0.72rem">/ <span id="goal-carb-label">220</span>g</div>
-          <div class="progress-bg"><div id="bar-carb" class="progress-fill" style="width:0%;background:var(--amber)"></div></div>
-        </div>
-        <div class="macro-box">
-          <div class="label">Grassi</div>
-          <div class="val" style="color:var(--rose)"><span id="tot-fat">0</span>g</div>
-          <div class="sub" style="font-size:0.72rem">/ <span id="goal-fat-label">65</span>g</div>
-          <div class="progress-bg"><div id="bar-fat" class="progress-fill" style="width:0%;background:var(--rose)"></div></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="action-row">
-      <button type="button" class="btn" onclick="openScanner()">📷 Scansiona Barcode</button>
-      <button type="button" class="btn btn-secondary" onclick="openNewCustomFood()">➕ Cibo Custom</button>
-    </div>
-
-    <!-- BOX SCANNER FOTOCAMERA -->
-    <div id="scanner-box" class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong>Inquadra il codice a barre</strong>
-        <button type="button" class="btn btn-danger btn-sm" onclick="closeScanner()">Chiudi ✕</button>
-      </div>
-      <div id="reader"></div>
-      <div style="font-size:0.8rem;color:var(--muted);margin-top:6px;">Oppure inserisci/incolla il codice manualmente:</div>
-      <div class="inline-input">
-        <input type="text" id="manual-barcode" inputmode="numeric" placeholder="Es. 8001120987654" />
-        <button type="button" class="btn" onclick="handleManualBarcode()">Cerca</button>
-      </div>
-      <div style="margin-top:10px;">
-        <label class="btn btn-secondary btn-sm btn-full" style="cursor:pointer;">
-          🖼️ Scansiona da foto galleria
-          <input type="file" accept="image/*" style="display:none" onchange="scanFromFile(event)" />
-        </label>
-      </div>
-    </div>
-
-    <!-- EDITOR ALIMENTO (Trovato in locale, da OFF o Nuovo Custom) -->
-    <div id="food-editor" class="card">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-        <span id="editor-source-tag" class="source-tag tag-local">★ Dal tuo database locale</span>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="closeEditor()">Annulla</button>
-      </div>
-
-      <div id="refetch-off-wrap" style="display:none;margin-bottom:10px;">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="forceFetchFromOFF()">
-          ↻ Scarica dati originali da Open Food Facts
+      <div class="topbar-status">
+        <button type="button" id="header-sync-btn" class="status-pill hidden" aria-label="Stato sincronizzazione">
+          <span class="status-dot"></span>
+          <span id="header-sync-text">Sync</span>
         </button>
+        <span id="offline-badge" class="status-pill pill-warning hidden">
+          <span data-icon="wifiOff" data-size="13"></span>
+          <span>Offline</span>
+        </span>
       </div>
+    </header>
 
-      <input type="hidden" id="edit-food-id" />
-      <input type="hidden" id="edit-log-id" />
-
-      <div class="grid-2">
-        <div class="form-group">
-          <label>Nome Alimento *</label>
-          <input type="text" id="edit-name" placeholder="Es. Pasta integrale" />
-        </div>
-        <div class="form-group">
-          <label>Marca (opzionale)</label>
-          <input type="text" id="edit-brand" placeholder="Es. Barilla" />
-        </div>
+    <div id="sync-banner" class="sync-banner hidden">
+      <div class="sync-banner-info">
+        <span data-icon="folder" data-size="16"></span>
+        <span id="sync-banner-text">Riattiva sincronizzazione cartella</span>
       </div>
+      <button type="button" id="btn-banner-resume" class="btn btn-primary btn-xs">Attiva</button>
+    </div>
 
-      <div class="form-group">
-        <label>Codice a barre (opzionale)</label>
-        <input type="text" id="edit-barcode" inputmode="numeric" placeholder="Vuoto se cibo sfuso/fresco" />
-      </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-      <div style="font-size:0.82rem;font-weight:700;color:var(--primary);margin:10px 0 6px;">
-        Valori nutrizionali per 100g (modificabili e salvati in locale)
-      </div>
-      <div class="grid-2">
-        <div class="form-group">
-          <label>Kcal / 100g *</label>
-          <input type="text" id="edit-kcal100" inputmode="decimal" oninput="updateLivePreview()" />
-        </div>
-        <div class="form-group">
-          <label>Proteine (g) / 100g</label>
-          <input type="text" id="edit-prot100" inputmode="decimal" oninput="updateLivePreview()" />
-        </div>
-        <div class="form-group">
-          <label>Carboidrati (g) / 100g</label>
-          <input type="text" id="edit-carb100" inputmode="decimal" oninput="updateLivePreview()" />
-        </div>
-        <div class="form-group">
-          <label>Grassi (g) / 100g</label>
-          <input type="text" id="edit-fat100" inputmode="decimal" oninput="updateLivePreview()" />
-        </div>
-      </div>
+    <main class="main-content">
 
-      <div id="grams-section" class="form-group" style="margin-top:8px;">
-        <label style="color:var(--text);font-weight:700;">Quantità mangiata (grammi) *</label>
-        <input type="text" id="edit-grams" inputmode="decimal" value="100" oninput="updateLivePreview()" />
-        <div class="quick-grams">
-          <button type="button" onclick="setGrams(30)">30g</button>
-          <button type="button" onclick="setGrams(50)">50g</button>
-          <button type="button" onclick="setGrams(80)">80g</button>
-          <button type="button" onclick="setGrams(100)">100g</button>
-          <button type="button" onclick="setGrams(150)">150g</button>
-          <button type="button" onclick="setGrams(200)">200g</button>
+      <!-- TAB 1: DIARIO -->
+      <section id="tab-diary" class="tab-view active" aria-label="Diario giornaliero">
+        <div class="date-bar">
+          <button type="button" id="btn-prev-day" class="icon-btn" aria-label="Giorno precedente">
+            <span data-icon="chevronLeft" data-size="18"></span>
+          </button>
+          <input type="date" id="current-date" class="date-input" aria-label="Seleziona data" />
+          <button type="button" id="btn-next-day" class="icon-btn" aria-label="Giorno successivo">
+            <span data-icon="chevronRight" data-size="18"></span>
+          </button>
+          <button type="button" id="btn-today" class="btn btn-ghost btn-sm">Oggi</button>
         </div>
-      </div>
 
-      <div id="preview-box" class="preview-calc">
-        <span>Totale porzione:</span>
-        <strong id="preview-text">0 kcal · P 0g · C 0g · G 0g</strong>
-      </div>
+        <div class="card hero-card">
+          <div class="kcal-top">
+            <div>
+              <div class="kcal-value"><span id="tot-kcal">0</span><span class="kcal-unit">kcal</span></div>
+              <div class="kcal-meta">Obiettivo <span id="goal-kcal-label">2000</span> kcal</div>
+            </div>
+            <div class="kcal-remaining">
+              <div id="kcal-rem-val" class="rem-num">2000</div>
+              <div id="kcal-rem-lbl" class="rem-lbl">rimaste</div>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div id="bar-kcal" class="progress-fill fill-primary"></div>
+          </div>
 
-      <button type="button" id="btn-save-food" class="btn btn-full" onclick="saveFoodAndLog()">
-        ✅ Salva Alimento e Aggiungi al Diario
+          <div class="macro-grid">
+            <div class="macro-item">
+              <div class="macro-head">
+                <span class="macro-name">Proteine</span>
+                <span class="macro-val"><strong id="tot-prot">0</strong>/<span id="goal-prot-label">150</span>g</span>
+              </div>
+              <div class="progress-track thin">
+                <div id="bar-prot" class="progress-fill fill-blue"></div>
+              </div>
+            </div>
+            <div class="macro-item">
+              <div class="macro-head">
+                <span class="macro-name">Carbo</span>
+                <span class="macro-val"><strong id="tot-carb">0</strong>/<span id="goal-carb-label">220</span>g</span>
+              </div>
+              <div class="progress-track thin">
+                <div id="bar-carb" class="progress-fill fill-amber"></div>
+              </div>
+            </div>
+            <div class="macro-item">
+              <div class="macro-head">
+                <span class="macro-name">Grassi</span>
+                <span class="macro-val"><strong id="tot-fat">0</strong>/<span id="goal-fat-label">65</span>g</span>
+              </div>
+              <div class="progress-track thin">
+                <div id="bar-fat" class="progress-fill fill-rose"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="action-grid">
+          <button type="button" id="btn-open-scanner" class="btn btn-primary">
+            <span data-icon="camera" data-size="18"></span>
+            <span>Scansiona</span>
+          </button>
+          <button type="button" id="btn-open-custom" class="btn btn-secondary">
+            <span data-icon="plus" data-size="18"></span>
+            <span>Aggiungi cibo</span>
+          </button>
+        </div>
+
+        <!-- SCANNER BARCODE -->
+        <div id="scanner-box" class="card panel hidden">
+          <div class="panel-head">
+            <span class="panel-title">
+              <span data-icon="barcode" data-size="16"></span>
+              <span>Scanner barcode</span>
+            </span>
+            <button type="button" id="btn-close-scanner" class="icon-btn subtle" aria-label="Chiudi scanner">
+              <span data-icon="x" data-size="18"></span>
+            </button>
+          </div>
+          <div id="reader" class="qr-reader"></div>
+          <p class="field-hint">Oppure inserisci il codice manualmente:</p>
+          <div class="inline-row">
+            <input type="text" id="manual-barcode" inputmode="numeric" placeholder="Es. 8001120987654" />
+            <button type="button" id="btn-manual-barcode" class="btn btn-primary btn-sm">Cerca</button>
+          </div>
+          <label class="btn btn-secondary btn-sm btn-full mt-sm file-label">
+            <span data-icon="image" data-size="16"></span>
+            <span>Scansiona da galleria</span>
+            <input type="file" id="scan-file-input" accept="image/*" class="sr-only" />
+          </label>
+        </div>
+
+        <!-- EDITOR ALIMENTO -->
+        <div id="food-editor" class="card panel hidden">
+          <div class="panel-head">
+            <span id="editor-source-tag" class="source-tag tag-local">
+              <span data-icon="database" data-size="13"></span>
+              <span id="editor-source-text">Database locale</span>
+            </span>
+            <button type="button" id="btn-close-editor" class="icon-btn subtle" aria-label="Chiudi editor">
+              <span data-icon="x" data-size="18"></span>
+            </button>
+          </div>
+
+          <div id="refetch-off-wrap" class="mb-sm hidden">
+            <button type="button" id="btn-refetch-off" class="btn btn-ghost btn-sm btn-full">
+              <span data-icon="refresh" data-size="14"></span>
+              <span>Aggiorna valori da Open Food Facts</span>
+            </button>
+          </div>
+
+          <input type="hidden" id="edit-food-id" />
+          <input type="hidden" id="edit-log-id" />
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="edit-name">Nome *</label>
+              <input type="text" id="edit-name" placeholder="Es. Pasta integrale" autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="edit-brand">Marca</label>
+              <input type="text" id="edit-brand" placeholder="Opzionale" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="edit-barcode">Codice a barre</label>
+            <input type="text" id="edit-barcode" inputmode="numeric" placeholder="Vuoto per alimenti sfusi" autocomplete="off" />
+          </div>
+
+          <div class="section-label">Valori per 100g</div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="edit-kcal100">Kcal</label>
+              <input type="text" id="edit-kcal100" inputmode="decimal" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="edit-prot100">Proteine (g)</label>
+              <input type="text" id="edit-prot100" inputmode="decimal" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="edit-carb100">Carboidrati (g)</label>
+              <input type="text" id="edit-carb100" inputmode="decimal" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="edit-fat100">Grassi (g)</label>
+              <input type="text" id="edit-fat100" inputmode="decimal" placeholder="0" />
+            </div>
+          </div>
+
+          <div id="grams-section" class="form-group mt-sm">
+            <label for="edit-grams">Quantità (g) *</label>
+            <input type="text" id="edit-grams" inputmode="decimal" value="100" />
+            <div class="chips-row" id="quick-grams">
+              <button type="button" class="chip" data-grams="30">30g</button>
+              <button type="button" class="chip" data-grams="50">50g</button>
+              <button type="button" class="chip" data-grams="80">80g</button>
+              <button type="button" class="chip" data-grams="100">100g</button>
+              <button type="button" class="chip" data-grams="150">150g</button>
+              <button type="button" class="chip" data-grams="200">200g</button>
+            </div>
+          </div>
+
+          <div id="preview-box" class="preview-strip">
+            <span class="preview-label">Totale porzione</span>
+            <span id="preview-text" class="preview-value">0 kcal · P 0g · C 0g · G 0g</span>
+          </div>
+
+          <button type="button" id="btn-save-food" class="btn btn-primary btn-full">
+            <span data-icon="check" data-size="16"></span>
+            <span id="btn-save-food-text">Salva e aggiungi</span>
+          </button>
+        </div>
+
+        <!-- LISTA PASTI -->
+        <div class="card list-card">
+          <div class="card-head">
+            <h2 class="card-title">Oggi</h2>
+            <span id="entries-count" class="card-count">0 elementi</span>
+          </div>
+          <div id="diary-list" class="item-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DATABASE LOCALE -->
+      <section id="tab-db" class="tab-view" aria-label="Database alimenti locale">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">I miei alimenti <span id="db-count" class="muted-inline">0</span></h2>
+            <button type="button" id="btn-db-new" class="btn btn-primary btn-xs">
+              <span data-icon="plus" data-size="14"></span>
+              <span>Nuovo</span>
+            </button>
+          </div>
+          <div class="search-wrap">
+            <span class="search-icon" data-icon="search" data-size="16"></span>
+            <input type="search" id="db-search" placeholder="Cerca nome, marca o barcode..." autocomplete="off" />
+          </div>
+          <div id="db-list" class="item-list mt-sm"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: IMPOSTAZIONI & SYNC -->
+      <section id="tab-settings" class="tab-view" aria-label="Impostazioni e sincronizzazione">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">
+              <span data-icon="folder" data-size="16"></span>
+              <span>Sync cartella automatica</span>
+            </h2>
+            <span id="sync-status-badge" class="source-tag tag-muted">Non attiva</span>
+          </div>
+          <p class="card-desc">
+            Collega una cartella del telefono: ad ogni modifica l’app aggiorna da sola il file <code>macrotrack-db.json</code> e lo fonde all’apertura.
+          </p>
+
+          <div id="sync-unsupported-msg" class="notice-box hidden">
+            <span data-icon="alert" data-size="15"></span>
+            <span>Questo browser non supporta la scrittura diretta su cartella. Usa <strong>Chrome Android</strong> oppure il backup JSON / <code>data/db.json</code> su GitHub.</span>
+          </div>
+
+          <div id="sync-supported-controls">
+            <div id="sync-folder-info" class="folder-meta hidden">
+              <div class="folder-row">
+                <span class="muted">Cartella:</span>
+                <strong id="sync-folder-name">—</strong>
+              </div>
+              <div class="folder-row">
+                <span class="muted">Ultimo sync:</span>
+                <span id="sync-last-time">Mai</span>
+              </div>
+            </div>
+
+            <div class="action-grid" id="sync-primary-actions">
+              <button type="button" id="btn-connect-folder" class="btn btn-primary btn-sm">
+                <span data-icon="folder" data-size="15"></span>
+                <span id="btn-connect-label">Scegli cartella</span>
+              </button>
+              <button type="button" id="btn-sync-now" class="btn btn-secondary btn-sm hidden">
+                <span data-icon="refresh" data-size="15"></span>
+                <span>Sincronizza</span>
+              </button>
+            </div>
+
+            <div id="sync-extra-controls" class="hidden mt-sm">
+              <label class="toggle-row">
+                <span>Aggiornamento automatico</span>
+                <input type="checkbox" id="toggle-autosync" checked />
+              </label>
+              <button type="button" id="btn-disconnect-folder" class="btn btn-danger-ghost btn-sm btn-full mt-sm">
+                <span data-icon="unlink" data-size="14"></span>
+                <span>Scollega cartella</span>
+              </button>
+            </div>
+
+            <p class="field-hint mt-sm">
+              Su Android crea una sottocartella dedicata (es. <code>Documents/MacroTrack</code>) prima di selezionarla.
+            </p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title mb-sm">Obiettivi giornalieri</h2>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="set-goal-kcal">Kcal</label>
+              <input type="text" id="set-goal-kcal" inputmode="decimal" />
+            </div>
+            <div class="form-group">
+              <label for="set-goal-prot">Proteine (g)</label>
+              <input type="text" id="set-goal-prot" inputmode="decimal" />
+            </div>
+            <div class="form-group">
+              <label for="set-goal-carb">Carboidrati (g)</label>
+              <input type="text" id="set-goal-carb" inputmode="decimal" />
+            </div>
+            <div class="form-group">
+              <label for="set-goal-fat">Grassi (g)</label>
+              <input type="text" id="set-goal-fat" inputmode="decimal" />
+            </div>
+          </div>
+          <div id="goals-calc-hint" class="field-hint mb-sm"></div>
+          <button type="button" id="btn-save-goals" class="btn btn-primary btn-full">
+            <span data-icon="check" data-size="16"></span>
+            <span>Salva obiettivi</span>
+          </button>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title mb-sm">Backup manuale</h2>
+          <p class="card-desc">
+            Funziona su qualsiasi browser. Puoi anche caricare un backup come <code>data/db.json</code> nel repository GitHub per l’auto-import.
+          </p>
+          <div class="action-grid">
+            <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">
+              <span data-icon="download" data-size="15"></span>
+              <span>Esporta JSON</span>
+            </button>
+            <label class="btn btn-secondary btn-sm file-label">
+              <span data-icon="upload" data-size="15"></span>
+              <span>Importa JSON</span>
+              <input type="file" id="import-json-input" accept=".json,application/json" class="sr-only" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card stats-card">
+          <div class="stat-item">
+            <span class="stat-val" id="stat-foods">0</span>
+            <span class="stat-lbl">Alimenti</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="stat-days">0</span>
+            <span class="stat-lbl">Giorni</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="stat-persist">—</span>
+            <span class="stat-lbl">Storage</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <nav class="bottom-nav" aria-label="Navigazione principale">
+      <button type="button" class="nav-btn active" data-tab="diary">
+        <span data-icon="calendar" data-size="20"></span>
+        <span>Diario</span>
       </button>
-    </div>
+      <button type="button" class="nav-btn" data-tab="db">
+        <span data-icon="package" data-size="20"></span>
+        <span>Alimenti</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="settings">
+        <span data-icon="settings" data-size="20"></span>
+        <span>Impostazioni</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Elemento dedicato per scansione barcode da file -->
+  <div id="file-qr-reader" class="offscreen-scanner" aria-hidden="true"></div>
 
-    <!-- LISTA PASTI DELLA GIORNATA -->
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <strong>Alimenti registrati oggi</strong>
-        <span id="entries-count" style="font-size:0.8rem;color:var(--muted);">0 elementi</span>
-      </div>
-      <div id="diary-list"></div>
-    </div>
-  </section>
-
-  <!-- TAB 2: DATABASE LOCALE ALIMENTI -->
-  <section id="tab-db" class="tab-view">
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong>I Miei Alimenti Salvati (<span id="db-count">0</span>)</strong>
-        <button type="button" class="btn btn-sm" onclick="switchTab('diary'); openNewCustomFood();">➕ Nuovo</button>
-      </div>
-      <input type="search" id="db-search" placeholder="Cerca per nome, marca o codice a barre..." oninput="renderDbList()" />
-      <div id="db-list" style="margin-top:10px;"></div>
-    </div>
-  </section>
-
-  <!-- TAB 3: OBIETTIVI E BACKUP -->
-  <section id="tab-settings" class="tab-view">
-    <div class="card">
-      <strong style="display:block;margin-bottom:10px;">Obiettivi Giornalieri</strong>
-      <div class="grid-2">
-        <div class="form-group">
-          <label>Kcal giornaliere</label>
-          <input type="text" id="set-goal-kcal" inputmode="decimal" />
-        </div>
-        <div class="form-group">
-          <label>Proteine (g)</label>
-          <input type="text" id="set-goal-prot" inputmode="decimal" />
-        </div>
-        <div class="form-group">
-          <label>Carboidrati (g)</label>
-          <input type="text" id="set-goal-carb" inputmode="decimal" />
-        </div>
-        <div class="form-group">
-          <label>Grassi (g)</label>
-          <input type="text" id="set-goal-fat" inputmode="decimal" />
-        </div>
-      </div>
-      <button type="button" class="btn btn-full" onclick="saveGoals()">Salva Obiettivi</button>
-    </div>
-
-    <div class="card">
-      <strong style="display:block;margin-bottom:6px;">Backup & Ripristino Dati Locali</strong>
-      <p style="font-size:0.83rem;color:var(--muted);margin-top:0;">
-        Tutti i prodotti personalizzati e il diario sono salvati nella memoria locale del browser. Esporta periodicamente un file JSON di sicurezza.
-      </p>
-      <div class="action-row" style="margin-bottom:0;">
-        <button type="button" class="btn btn-secondary" onclick="exportBackup()">⬇️ Esporta JSON</button>
-        <label class="btn btn-secondary" style="cursor:pointer;">
-          ⬆️ Importa JSON
-          <input type="file" accept=".json,application/json" style="display:none" onchange="importBackup(event)" />
-        </label>
-      </div>
-    </div>
-  </section>
-
-</div>
-
-<nav class="bottom-nav">
-  <button type="button" id="nav-diary" class="active" onclick="switchTab('diary')">
-    <span>📅</span><span>Diario</span>
-  </button>
-  <button type="button" id="nav-db" onclick="switchTab('db')">
-    <span>📦</span><span>I Miei Cibi</span>
-  </button>
-  <button type="button" id="nav-settings" onclick="switchTab('settings')">
-    <span>⚙️</span><span>Obiettivi & Backup</span>
-  </button>
-</nav>
-
-<script>
-  // --- COSTANTI STORAGE ---
-  const KEY_FOODS = "macrotrack_foods_v1";
-  const KEY_LOGS = "macrotrack_logs_v1";
-  const KEY_GOALS = "macrotrack_goals_v1";
-
-  let html5QrCode = null;
-  let isScanning = false;
-  let scanLock = false;
-  let editorMode = "log"; // "log" | "db-only"
-
-  // --- UTILITY ---
-  function getLocalDateStr(date = new Date()) {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
-
-  function parseNum(val) {
-    if (val === null || val === undefined || val === "") return 0;
-    const n = parseFloat(String(val).replace(",", ".").trim());
-    return Number.isFinite(n) && n >= 0 ? n : 0;
-  }
-
-  function round1(n) {
-    return Math.round(n * 10) / 10;
-  }
-
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
-  }
-
-  function showToast(msg) {
-    const el = document.getElementById("toast");
-    el.textContent = msg;
-    el.style.display = "block";
-    clearTimeout(el._timer);
-    el._timer = setTimeout(() => { el.style.display = "none"; }, 2600);
-  }
-
-  function beepSuccess() {
-    try {
-      if (navigator.vibrate) navigator.vibrate(90);
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = 880;
-      gain.gain.value = 0.08;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.11);
-    } catch (_) {}
-  }
-
-    // --- ACCESSO STORAGE LOCALE ---
-  function getFoodsDb() {
-    try {
-      return JSON.parse(localStorage.getItem(KEY_FOODS)) || {};
-    } catch (_) {
-      return {};
-    }
-  }
-
-  function saveFoodsDb(db) {
-    localStorage.setItem(KEY_FOODS, JSON.stringify(db));
-  }
-
-  function getLogsDb() {
-    try {
-      return JSON.parse(localStorage.getItem(KEY_LOGS)) || {};
-    } catch (_) {
-      return {};
-    }
-  }
-
-  function saveLogsDb(logs) {
-    localStorage.setItem(KEY_LOGS, JSON.stringify(logs));
-  }
-
-  function getGoals() {
-    try {
-      return Object.assign({ kcal: 2000, prot: 150, carb: 220, fat: 65 }, JSON.parse(localStorage.getItem(KEY_GOALS)) || {});
-    } catch (_) {
-      return { kcal: 2000, prot: 150, carb: 220, fat: 65 };
-    }
-  }
-
-  // --- NAVIGAZIONE TAB ---
-  function switchTab(tab) {
-    if (tab !== "diary") closeScanner();
-    document.querySelectorAll(".tab-view").forEach(el => el.classList.remove("active"));
-    document.querySelectorAll("nav.bottom-nav button").forEach(el => el.classList.remove("active"));
-    document.getElementById(`tab-${tab}`).classList.add("active");
-    document.getElementById(`nav-${tab}`).classList.add("active");
-    if (tab === "db") renderDbList();
-    if (tab === "settings") loadGoalsForm();
-  }
-
-  // --- GESTIONE DATE ---
-  function goToday() {
-    document.getElementById("current-date").value = getLocalDateStr();
-    renderDiary();
-  }
-
-  function changeDate(delta) {
-    const input = document.getElementById("current-date");
-    const parts = input.value.split("-").map(Number);
-    const d = new Date(parts[0], parts[1] - 1, parts[2]);
-    d.setDate(d.getDate() + delta);
-    input.value = getLocalDateStr(d);
-    renderDiary();
-  }
-
-  // --- SCANNER BARCODE ---
-  async function openScanner() {
-    closeEditor();
-    const box = document.getElementById("scanner-box");
-    box.style.display = "block";
-    scanLock = false;
-
-    if (isScanning) return;
-    try {
-      if (!html5QrCode) {
-        html5QrCode = new Html5Qrcode("reader", {
-          formatsToSupport: [
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.EAN_8,
-            Html5QrcodeSupportedFormats.UPC_A,
-            Html5QrcodeSupportedFormats.UPC_E,
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.QR_CODE
-          ],
-          verbose: false
-        });
-      }
-      isScanning = true;
-      await html5QrCode.start(
-        { facingMode: "environment" },
-        { fps: 12, qrbox: { width: 260, height: 150 } },
-        async (decodedText) => {
-          if (scanLock) return;
-          scanLock = true;
-          beepSuccess();
-          await closeScanner();
-          lookupBarcode(decodedText);
-        },
-        () => {}
-      );
-    } catch (err) {
-      isScanning = false;
-      showToast("Fotocamera non disponibile: usa il campo codice manuale.");
-    }
-  }
-
-  async function closeScanner() {
-    const box = document.getElementById("scanner-box");
-    if (html5QrCode && isScanning) {
-      try {
-        await html5QrCode.stop();
-      } catch (_) {}
-      isScanning = false;
-    }
-    box.style.display = "none";
-  }
-
-  function handleManualBarcode() {
-    const code = document.getElementById("manual-barcode").value.trim();
-    if (!code) {
-      showToast("Inserisci un codice a barre valido.");
-      return;
-    }
-    closeScanner();
-    lookupBarcode(code);
-  }
-
-  async function scanFromFile(event) {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
-    try {
-      if (html5QrCode && isScanning) {
-        await html5QrCode.stop();
-        isScanning = false;
-      }
-      const tempScanner = new Html5Qrcode("reader", { verbose: false });
-      const decodedText = await tempScanner.scanFile(file, true);
-      beepSuccess();
-      closeScanner();
-      lookupBarcode(decodedText);
-    } catch (_) {
-      showToast("Nessun codice a barre rilevato nell'immagine.");
-    } finally {
-      event.target.value = "";
-    }
-  }
-
-  // --- LOGICA PRIORITÀ DATABASE LOCALE -> OPEN FOOD FACTS -> CUSTOM ---
-  async function lookupBarcode(rawBarcode) {
-    const barcode = String(rawBarcode).trim();
-    const db = getFoodsDb();
-
-    // 1) CONTROLLO PRIORITARIO NEL DATABASE LOCALE DELL'UTENTE
-    const localMatch = db[barcode] || Object.values(db).find(f => f.barcode === barcode);
-    if (localMatch) {
-      openEditorWithFood(localMatch, "local", "log");
-      showToast("Prodotto trovato nel tuo archivio locale!");
-      return;
-    }
-
-    // 2) NON PRESENTE IN LOCALE -> INTERROGA OPEN FOOD FACTS
-    showToast("Ricerca su Open Food Facts...");
-    try {
-      const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,product_name_it,brands,nutriments`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("HTTP error");
-      const data = await res.json();
-
-      if (data && data.status === 1 && data.product) {
-        const p = data.product;
-        const n = p.nutriments || {};
-        let kcal = n["energy-kcal_100g"];
-        if (kcal === undefined || kcal === null || kcal === "") {
-          const kj = parseNum(n["energy_100g"]);
-          kcal = kj > 0 ? round1(kj / 4.184) : 0;
-        }
-        const offFood = {
-          id: barcode,
-          barcode: barcode,
-          name: (p.product_name_it || p.product_name || "").trim(),
-          brand: (p.brands || "").trim(),
-          kcal100: round1(parseNum(kcal)),
-          prot100: round1(parseNum(n["proteins_100g"])),
-          carb100: round1(parseNum(n["carbohydrates_100g"])),
-          fat100: round1(parseNum(n["fat_100g"]))
-        };
-        openEditorWithFood(offFood, "off", "log");
-        return;
-      }
-    } catch (_) {
-      // Offline o prodotto assente: passa alla creazione custom
-    }
-
-    // 3) NON TROVATO O OFFLINE -> CREA NUOVO CIBO CUSTOM CON QUEL BARCODE
-    openEditorWithFood({
-      id: barcode,
-      barcode: barcode,
-      name: "",
-      brand: "",
-      kcal100: "",
-      prot100: "",
-      carb100: "",
-      fat100: ""
-    }, "new", "log");
-    showToast("Codice non trovato: crea il tuo alimento custom.");
-  }
-
-  async function forceFetchFromOFF() {
-    const barcode = document.getElementById("edit-barcode").value.trim();
-    if (!barcode) return;
-    showToast("Scaricamento da Open Food Facts...");
-    try {
-      const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,product_name_it,brands,nutriments`;
-      const res = await fetch(url);
-      const data = await res.json();
-      if (data && data.status === 1 && data.product) {
-        const p = data.product;
-        const n = p.nutriments || {};
-        let kcal = n["energy-kcal_100g"];
-        if (kcal === undefined || kcal === null || kcal === "") {
-          const kj = parseNum(n["energy_100g"]);
-          kcal = kj > 0 ? round1(kj / 4.184) : 0;
-        }
-        document.getElementById("edit-name").value = (p.product_name_it || p.product_name || "").trim();
-        document.getElementById("edit-brand").value = (p.brands || "").trim();
-        document.getElementById("edit-kcal100").value = round1(parseNum(kcal));
-        document.getElementById("edit-prot100").value = round1(parseNum(n["proteins_100g"]));
-        document.getElementById("edit-carb100").value = round1(parseNum(n["carbohydrates_100g"]));
-        document.getElementById("edit-fat100").value = round1(parseNum(n["fat_100g"]));
-        updateLivePreview();
-        showToast("Dati caricati da Open Food Facts.");
-      } else {
-        showToast("Prodotto non presente su Open Food Facts.");
-      }
-    } catch (_) {
-      showToast("Impossibile contattare Open Food Facts (sei offline?).");
-    }
-  }
-
-  // --- EDITOR ALIMENTO ---
-  function openNewCustomFood() {
-    closeScanner();
-    openEditorWithFood({
-      id: "",
-      barcode: "",
-      name: "",
-      brand: "",
-      kcal100: "",
-      prot100: "",
-      carb100: "",
-      fat100: ""
-    }, "new", "log");
-  }
-
-  function openEditorWithFood(food, sourceType, mode = "log", existingLog = null) {
-    editorMode = mode;
-    const editor = document.getElementById("food-editor");
-    const tag = document.getElementById("editor-source-tag");
-    const refetchWrap = document.getElementById("refetch-off-wrap");
-
-    tag.className = "source-tag";
-    if (sourceType === "local") {
-      tag.classList.add("tag-local");
-      tag.textContent = "★ Dal tuo database locale (salvato/modificato)";
-      refetchWrap.style.display = food.barcode ? "block" : "none";
-    } else if (sourceType === "off") {
-      tag.classList.add("tag-off");
-      tag.textContent = "🌐 Da Open Food Facts (verrà salvato in locale)";
-      refetchWrap.style.display = "none";
-    } else {
-      tag.classList.add("tag-new");
-      tag.textContent = "➕ Nuovo alimento custom";
-      refetchWrap.style.display = "none";
-    }
-
-    document.getElementById("edit-food-id").value = food.id || "";
-    document.getElementById("edit-log-id").value = existingLog ? existingLog.entryId : "";
-    document.getElementById("edit-name").value = food.name || "";
-    document.getElementById("edit-brand").value = food.brand || "";
-    document.getElementById("edit-barcode").value = food.barcode || "";
-    document.getElementById("edit-kcal100").value = food.kcal100 !== "" ? food.kcal100 : "";
-    document.getElementById("edit-prot100").value = food.prot100 !== "" ? food.prot100 : "";
-    document.getElementById("edit-carb100").value = food.carb100 !== "" ? food.carb100 : "";
-    document.getElementById("edit-fat100").value = food.fat100 !== "" ? food.fat100 : "";
-
-    const gramsSec = document.getElementById("grams-section");
-    const prevBox = document.getElementById("preview-box");
-    const saveBtn = document.getElementById("btn-save-food");
-
-    if (mode === "db-only") {
-      gramsSec.style.display = "none";
-      prevBox.style.display = "none";
-      saveBtn.textContent = "💾 Aggiorna Alimento nel Database Locale";
-    } else {
-      gramsSec.style.display = "block";
-      prevBox.style.display = "flex";
-      document.getElementById("edit-grams").value = existingLog ? existingLog.grams : 100;
-      saveBtn.textContent = existingLog
-        ? "✅ Aggiorna Voce nel Diario e Database"
-        : "✅ Salva in Locale e Aggiungi al Diario";
-      updateLivePreview();
-    }
-
-    editor.style.display = "block";
-    editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
-
-  function closeEditor() {
-    document.getElementById("food-editor").style.display = "none";
-  }
-
-  function setGrams(g) {
-    document.getElementById("edit-grams").value = g;
-    updateLivePreview();
-  }
-
-  function updateLivePreview() {
-    const kcal100 = parseNum(document.getElementById("edit-kcal100").value);
-    const prot100 = parseNum(document.getElementById("edit-prot100").value);
-    const carb100 = parseNum(document.getElementById("edit-carb100").value);
-    const fat100 = parseNum(document.getElementById("edit-fat100").value);
-    const grams = parseNum(document.getElementById("edit-grams").value);
-    const factor = grams / 100;
-
-    document.getElementById("preview-text").textContent =
-      `${Math.round(kcal100 * factor)} kcal · P ${round1(prot100 * factor)}g · C ${round1(carb100 * factor)}g · G ${round1(fat100 * factor)}g`;
-  }
-
-  function saveFoodAndLog() {
-    const name = document.getElementById("edit-name").value.trim();
-    if (!name) {
-      showToast("Inserisci almeno il nome dell'alimento.");
-      return;
-    }
-
-    const brand = document.getElementById("edit-brand").value.trim();
-    const barcode = document.getElementById("edit-barcode").value.trim();
-    const existingFoodId = document.getElementById("edit-food-id").value.trim();
-    const existingLogId = document.getElementById("edit-log-id").value.trim();
-
-    const kcal100 = round1(parseNum(document.getElementById("edit-kcal100").value));
-    const prot100 = round1(parseNum(document.getElementById("edit-prot100").value));
-    const carb100 = round1(parseNum(document.getElementById("edit-carb100").value));
-    const fat100 = round1(parseNum(document.getElementById("edit-fat100").value));
-
-    const db = getFoodsDb();
-    // Se ha un barcode, la chiave primaria nel DB locale è il barcode stesso così ogni scansione lo ritrova subito
-    const foodId = barcode || existingFoodId || `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-
-    // Se l'utente aveva modificato il barcode di un record precedente, pulisci la vecchia chiave
-    if (existingFoodId && existingFoodId !== foodId && db[existingFoodId]) {
-      delete db[existingFoodId];
-    }
-
-    const savedFood = {
-      id: foodId,
-      barcode: barcode,
-      name: name,
-      brand: brand,
-      kcal100: kcal100,
-      prot100: prot100,
-      carb100: carb100,
-      fat100: fat100,
-      updatedAt: new Date().toISOString()
-    };
-
-    db[foodId] = savedFood;
-    saveFoodsDb(db);
-
-    if (editorMode === "db-only") {
-      closeEditor();
-      renderDbList();
-      showToast("Alimento aggiornato nel database locale!");
-      return;
-    }
-
-    const grams = parseNum(document.getElementById("edit-grams").value);
-    if (grams <= 0) {
-      showToast("Inserisci una quantità in grammi maggiore di 0.");
-      return;
-    }
-
-    const factor = grams / 100;
-    const dateStr = document.getElementById("current-date").value || getLocalDateStr();
-    const logs = getLogsDb();
-    if (!logs[dateStr]) logs[dateStr] = [];
-
-    const entry = {
-      entryId: existingLogId || `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      foodId: foodId,
-      barcode: barcode,
-      name: name,
-      brand: brand,
-      grams: round1(grams),
-      kcal100: kcal100,
-      prot100: prot100,
-      carb100: carb100,
-      fat100: fat100,
-      kcal: round1(kcal100 * factor),
-      prot: round1(prot100 * factor),
-      carb: round1(carb100 * factor),
-      fat: round1(fat100 * factor)
-    };
-
-    if (existingLogId) {
-      const idx = logs[dateStr].findIndex(item => item.entryId === existingLogId);
-      if (idx >= 0) logs[dateStr][idx] = entry;
-      else logs[dateStr].push(entry);
-    } else {
-      logs[dateStr].push(entry);
-    }
-
-    saveLogsDb(logs);
-    closeEditor();
-    renderDiary();
-    showToast("Salvato in locale e aggiunto al diario!");
-  }
-
-  // --- RENDERING DIARIO ---
-  function renderDiary() {
-    const dateStr = document.getElementById("current-date").value || getLocalDateStr();
-    const logs = getLogsDb();
-    const entries = logs[dateStr] || [];
-    const goals = getGoals();
-
-    let totKcal = 0, totProt = 0, totCarb = 0, totFat = 0;
-    entries.forEach(e => {
-      totKcal += Number(e.kcal) || 0;
-      totProt += Number(e.prot) || 0;
-      totCarb += Number(e.carb) || 0;
-      totFat += Number(e.fat) || 0;
-    });
-
-    document.getElementById("tot-kcal").textContent = Math.round(totKcal);
-    document.getElementById("tot-prot").textContent = round1(totProt);
-    document.getElementById("tot-carb").textContent = round1(totCarb);
-    document.getElementById("tot-fat").textContent = round1(totFat);
-
-    document.getElementById("goal-kcal-label").textContent = goals.kcal;
-    document.getElementById("goal-prot-label").textContent = goals.prot;
-    document.getElementById("goal-carb-label").textContent = goals.carb;
-    document.getElementById("goal-fat-label").textContent = goals.fat;
-
-    document.getElementById("bar-kcal").style.width = `${Math.min(100, (totKcal / (goals.kcal || 1)) * 100)}%`;
-    document.getElementById("bar-prot").style.width = `${Math.min(100, (totProt / (goals.prot || 1)) * 100)}%`;
-    document.getElementById("bar-carb").style.width = `${Math.min(100, (totCarb / (goals.carb || 1)) * 100)}%`;
-    document.getElementById("bar-fat").style.width = `${Math.min(100, (totFat / (goals.fat || 1)) * 100)}%`;
-
-    document.getElementById("entries-count").textContent = `${entries.length} ${entries.length === 1 ? "elemento" : "elementi"}`;
-
-    const listEl = document.getElementById("diary-list");
-    if (entries.length === 0) {
-      listEl.innerHTML = `<p style="color:var(--muted);font-size:0.88rem;text-align:center;margin:14px 0;">Nessun alimento registrato in questa data.</p>`;
-      return;
-    }
-
-    listEl.innerHTML = entries.map(e => `
-      <div class="item-row">
-        <div>
-          <div class="item-title">${escapeHtml(e.name)} ${e.brand ? `<span style="color:var(--muted);font-weight:400;">(${escapeHtml(e.brand)})</span>` : ""}</div>
-          <div class="item-sub">
-            <strong>${e.grams}g</strong> · <strong>${Math.round(e.kcal)} kcal</strong> · P ${e.prot}g · C ${e.carb}g · G ${e.fat}g
-          </div>
-        </div>
-        <div class="item-actions">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="editLogEntry('${escapeHtml(e.entryId)}')">✏️</button>
-          <button type="button" class="btn btn-danger btn-sm" onclick="deleteLogEntry('${escapeHtml(e.entryId)}')">🗑️</button>
-        </div>
-      </div>
-    `).join("");
-  }
-
-  function editLogEntry(entryId) {
-    const dateStr = document.getElementById("current-date").value;
-    const logs = getLogsDb();
-    const entry = (logs[dateStr] || []).find(item => item.entryId === entryId);
-    if (!entry) return;
-    openEditorWithFood({
-      id: entry.foodId,
-      barcode: entry.barcode || "",
-      name: entry.name,
-      brand: entry.brand || "",
-      kcal100: entry.kcal100,
-      prot100: entry.prot100,
-      carb100: entry.carb100,
-      fat100: entry.fat100
-    }, "local", "log", entry);
-  }
-
-  function deleteLogEntry(entryId) {
-    const dateStr = document.getElementById("current-date").value;
-    const logs = getLogsDb();
-    if (!logs[dateStr]) return;
-    logs[dateStr] = logs[dateStr].filter(item => item.entryId !== entryId);
-    saveLogsDb(logs);
-    renderDiary();
-    showToast("Voce rimossa dal diario.");
-  }
-
-  // --- GESTIONE DATABASE LOCALE ("I MIEI CIBI") ---
-  function renderDbList() {
-    const db = getFoodsDb();
-    const allFoods = Object.values(db).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
-    document.getElementById("db-count").textContent = allFoods.length;
-
-    const q = document.getElementById("db-search").value.trim().toLowerCase();
-    const filtered = q
-      ? allFoods.filter(f =>
-          (f.name || "").toLowerCase().includes(q) ||
-          (f.brand || "").toLowerCase().includes(q) ||
-          (f.barcode || "").toLowerCase().includes(q)
-        )
-      : allFoods;
-
-    const listEl = document.getElementById("db-list");
-    if (filtered.length === 0) {
-      listEl.innerHTML = `<p style="color:var(--muted);font-size:0.88rem;text-align:center;">Nessun alimento trovato nel database locale.</p>`;
-      return;
-    }
-
-    listEl.innerHTML = filtered.map(f => `
-      <div class="item-row">
-        <div>
-          <div class="item-title">${escapeHtml(f.name)} ${f.brand ? `<span style="color:var(--muted);font-weight:400;">(${escapeHtml(f.brand)})</span>` : ""}</div>
-          <div class="item-sub">
-            Per 100g: <strong>${f.kcal100} kcal</strong> · P ${f.prot100}g · C ${f.carb100}g · G ${f.fat100}g
-          </div>
-          <div class="item-sub" style="font-size:0.74rem;">
-            ${f.barcode ? `Barcode: ${escapeHtml(f.barcode)}` : "Cibo custom senza barcode"}
-          </div>
-        </div>
-        <div class="item-actions">
-          <button type="button" class="btn btn-sm" onclick="quickLogFromDb('${escapeHtml(f.id)}')" title="Aggiungi al diario">+ Diario</button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="editDbFood('${escapeHtml(f.id)}')" title="Modifica valori">✏️</button>
-          <button type="button" class="btn btn-danger btn-sm" onclick="deleteDbFood('${escapeHtml(f.id)}')" title="Elimina">🗑️</button>
-        </div>
-      </div>
-    `).join("");
-  }
-
-    function quickLogFromDb(foodId) {
-    const db = getFoodsDb();
-    const food = db[foodId];
-    if (!food) return;
-    switchTab("diary");
-    openEditorWithFood(food, "local", "log");
-  }
-
-  function editDbFood(foodId) {
-    const db = getFoodsDb();
-    const food = db[foodId];
-    if (!food) return;
-    switchTab("diary");
-    openEditorWithFood(food, "local", "db-only");
-  }
-
-  function deleteDbFood(foodId) {
-    const db = getFoodsDb();
-    if (!db[foodId]) return;
-    delete db[foodId];
-    saveFoodsDb(db);
-    renderDbList();
-    showToast("Alimento eliminato dal database locale.");
-  }
-
-  // --- OBIETTIVI & BACKUP ---
-  function loadGoalsForm() {
-    const g = getGoals();
-    document.getElementById("set-goal-kcal").value = g.kcal;
-    document.getElementById("set-goal-prot").value = g.prot;
-    document.getElementById("set-goal-carb").value = g.carb;
-    document.getElementById("set-goal-fat").value = g.fat;
-  }
-
-  function saveGoals() {
-    const goals = {
-      kcal: parseNum(document.getElementById("set-goal-kcal").value) || 2000,
-      prot: parseNum(document.getElementById("set-goal-prot").value) || 150,
-      carb: parseNum(document.getElementById("set-goal-carb").value) || 220,
-      fat: parseNum(document.getElementById("set-goal-fat").value) || 65
-    };
-    localStorage.setItem(KEY_GOALS, JSON.stringify(goals));
-    renderDiary();
-    showToast("Obiettivi salvati!");
-  }
-
-  function exportBackup() {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      foods: getFoodsDb(),
-      logs: getLogsDb(),
-      goals: getGoals()
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `macrotrack-backup-${getLocalDateStr()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function importBackup(event) {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const data = JSON.parse(e.target.result);
-        if (data.foods && typeof data.foods === "object") {
-          saveFoodsDb(Object.assign(getFoodsDb(), data.foods));
-        }
-        if (data.logs && typeof data.logs === "object") {
-          saveLogsDb(Object.assign(getLogsDb(), data.logs));
-        }
-        if (data.goals && typeof data.goals === "object") {
-          localStorage.setItem(KEY_GOALS, JSON.stringify(data.goals));
-        }
-        renderDiary();
-        renderDbList();
-        showToast("Backup importato con successo!");
-      } catch (_) {
-        showToast("File JSON non valido.");
-      }
-    };
-    reader.readAsText(file);
-    event.target.value = "";
-  }
-
-  // --- STATO RETE & REGISTRAZIONE SERVICE WORKER ---
-  function updateOnlineStatus() {
-    document.getElementById("offline-badge").style.display = navigator.onLine ? "none" : "inline-block";
-  }
-  window.addEventListener("online", updateOnlineStatus);
-  window.addEventListener("offline", updateOnlineStatus);
-
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    });
-  }
-
-  // --- AVVIO ---
-  updateOnlineStatus();
-  goToday();
-</script>
 </body>
 </html>
