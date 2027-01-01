@@ -165,6 +165,20 @@ export function saveLogEntry(dateStr, entryData, existingEntryId = "") {
     updatedAt: now
   };
 
+  if (Array.isArray(entryData.ingredients) && entryData.ingredients.length > 0) {
+    entry.ingredients = entryData.ingredients.map((ing) => ({
+      foodId: ing.foodId || "",
+      name: String(ing.name || "").trim(),
+      brand: String(ing.brand || "").trim(),
+      unit: ing.unit === "portion" ? "portion" : "100g",
+      qty: round1(ing.qty),
+      kcal100: round1(ing.kcal100),
+      prot100: round1(ing.prot100),
+      carb100: round1(ing.carb100),
+      fat100: round1(ing.fat100)
+    }));
+  }
+
   const idx = logs[dateStr].findIndex((i) => i.entryId === entryId);
   if (idx >= 0) logs[dateStr][idx] = entry;
   else logs[dateStr].push(entry);

@@ -66,6 +66,9 @@ let appVersion = "—";
 let pendingReload = false;
 let isReloading = false;
 
+const expandedDbIds = new Set();
+const expandedDiaryIds = new Set();
+
 const $ = (id) => document.getElementById(id);
 
 function isAnySheetOpen() {
@@ -226,6 +229,7 @@ function getActiveDate() {
 
 function goToDate(dateStr) {
   exitComposeMode();
+  expandedDiaryIds.clear();
   $("current-date").value = dateStr;
   renderDiary();
 }
@@ -537,7 +541,8 @@ function handleSaveComposer() {
       kcal100: saved.kcal100,
       prot100: saved.prot100,
       carb100: saved.carb100,
-      fat100: saved.fat100
+      fat100: saved.fat100,
+      ingredients: saved.ingredients
     });
   }
 
@@ -873,6 +878,16 @@ function handleSaveFood() {
     linkedFoodId = savedFood.id;
   }
 
+  const existingEntry = existingLogId
+    ? (getLogsDb()[getActiveDate()] || []).find((i) => i.entryId === existingLogId)
+    : null;
+  const linkedFood = linkedFoodId ? getFoodsDb()[linkedFoodId] : null;
+  const logIngredients = existingEntry?.ingredients?.length
+    ? existingEntry.ingredients
+    : linkedFood?.ingredients?.length
+      ? linkedFood.ingredients
+      : undefined;
+
   saveLogEntry(
     getActiveDate(),
     {
@@ -885,7 +900,8 @@ function handleSaveFood() {
       kcal100,
       prot100,
       carb100,
-      fat100
+      fat100,
+      ingredients: logIngredients
     },
     existingLogId
   );
@@ -995,6 +1011,46 @@ function setBar(elId, val, goal, baseClass) {
   el.className = `progress-fill ${val > safeGoal * 1.02 && elId === "bar-kcal" ? "fill-over" : baseClass}`;
 }
 
+function getEntryIngredients(entry) {
+  if (Array.isArray(entry.ingredients) && entry.ingredients.length > 0) {
+    return entry.ingredients;
+  }
+  if (entry.foodId) {
+    const dbFood = getFoodsDb()[entry.foodId];
+    if (dbFood && Array.isArray(dbFood.ingredients) && dbFood.ingredients.length > 0) {
+      return dbFood.ingredients;
+    }
+  }
+  return null;
+}
+
+function renderIngredientsBreakdown(ingredients, scale = 1) {
+  return `
+    <div class="ing-breakdown">
+      ${ingredients
+        .map((ing) => {
+          const isPortion = ing.unit === "portion";
+          const scaledQty = round1((Number(ing.qty) || 0) * scale);
+          const factor = isPortion ? scaledQty : scaledQty / 100;
+          const kcal = Math.round((Number(ing.kcal100) || 0) * factor);
+          const prot = round1((Number(ing.prot100) || 0) * factor);
+          const carb = round1((Number(ing.carb100) || 0) * factor);
+          const fat = round1((Number(ing.fat100) || 0) * factor);
+          return `
+            <div class="ing-line">
+              <div class="ing-line-top">
+                <span class="ing-line-name">${escapeHtml(ing.name)}</span>
+                <span class="ing-line-qty">${scaledQty}${isPortion ? " porz." : "g"}</span>
+              </div>
+              <div class="ing-line-macros">
+                <strong>${kcal} kcal</strong> · P ${prot} · C ${carb} · G ${fat}
+              </div>
+            </div>`;
+        })
+        .join("")}
+    </div>`;
+}
+
 function renderDiary() {
   const dateStr = getActiveDate();
   const logs = getLogsDb();
@@ -1067,27 +1123,35 @@ function renderDiary() {
         </div>`;
       }
 
+      const ingredients = getEntryIngredients(e);
+      const hasDetails = Boolean(ingredients && e.unit === "portion");
+      const isExpanded = hasDetails && expandedDiaryIds.has(e.entryId);
+
       return `
-      <div class="item-row">
-        <div class="item-main">
-          <div class="item-title">
-            <span>${escapeHtml(e.name)}</span>
-            ${e.brand ? `<span class="item-brand">${escapeHtml(e.brand)}</span>` : ""}
+      <div class="item-row ${hasDetails ? "has-details" : ""} ${isExpanded ? "is-expanded" : ""}">
+        <div class="item-top">
+          <div class="item-main ${hasDetails ? "is-expandable" : ""}" ${hasDetails ? `data-action="toggle-diary-details" data-id="${escapeHtml(e.entryId)}" role="button" aria-expanded="${isExpanded}"` : ""}>
+            <div class="item-title">
+              <span>${escapeHtml(e.name)}</span>
+              ${hasDetails ? `<span class="mini-pill is-toggle">${ingredients.length} ingr. ${icon("chevronDown", 11, "pill-chevron")}</span>` : ""}
+              ${e.brand ? `<span class="item-brand">${escapeHtml(e.brand)}</span>` : ""}
+            </div>
+            <div class="item-sub">
+              <span class="item-sub-kcal">${Math.round(e.kcal)} kcal</span>
+              <span>${qtyLabel}</span>
+              <span>P ${e.prot} · C ${e.carb} · G ${e.fat}</span>
+            </div>
           </div>
-          <div class="item-sub">
-            <span class="item-sub-kcal">${Math.round(e.kcal)} kcal</span>
-            <span>${qtyLabel}</span>
-            <span>P ${e.prot} · C ${e.carb} · G ${e.fat}</span>
+          <div class="item-actions">
+            <button type="button" class="icon-btn subtle" data-action="edit-log" data-id="${escapeHtml(e.entryId)}" aria-label="Modifica">
+              ${icon("edit", 16)}
+            </button>
+            <button type="button" class="icon-btn subtle danger" data-action="delete-log" data-id="${escapeHtml(e.entryId)}" aria-label="Elimina">
+              ${icon("trash", 16)}
+            </button>
           </div>
         </div>
-        <div class="item-actions">
-          <button type="button" class="icon-btn subtle" data-action="edit-log" data-id="${escapeHtml(e.entryId)}" aria-label="Modifica">
-            ${icon("edit", 16)}
-          </button>
-          <button type="button" class="icon-btn subtle danger" data-action="delete-log" data-id="${escapeHtml(e.entryId)}" aria-label="Elimina">
-            ${icon("trash", 16)}
-          </button>
-        </div>
+        ${hasDetails ? `<div class="${isExpanded ? "" : "hidden"}" data-details-for="${escapeHtml(e.entryId)}">${renderIngredientsBreakdown(ingredients, qtyVal)}</div>` : ""}
       </div>`;
     })
     .join("");
@@ -1119,37 +1183,50 @@ function renderDbList() {
   listEl.innerHTML = filtered
     .map((f) => {
       const isPortion = f.unit === "portion";
-      const ingCount = Array.isArray(f.ingredients) ? f.ingredients.length : 0;
+      const ingredients =
+        isPortion && Array.isArray(f.ingredients) && f.ingredients.length > 0
+          ? f.ingredients
+          : null;
+      const isExpanded = Boolean(ingredients && expandedDbIds.has(f.id));
       return `
-      <div class="item-row">
-        <div class="item-main">
-          <div class="item-title">
-            <span>${escapeHtml(f.name)}</span>
-            ${isPortion ? `<span class="mini-pill">${ingCount > 0 ? `${ingCount} ingr.` : "Porzione"}</span>` : ""}
-            ${f.brand ? `<span class="item-brand">${escapeHtml(f.brand)}</span>` : ""}
+      <div class="item-row ${ingredients ? "has-details" : ""} ${isExpanded ? "is-expanded" : ""}">
+        <div class="item-top">
+          <div class="item-main ${ingredients ? "is-expandable" : ""}" ${ingredients ? `data-action="toggle-db-details" data-id="${escapeHtml(f.id)}" role="button" aria-expanded="${isExpanded}"` : ""}>
+            <div class="item-title">
+              <span>${escapeHtml(f.name)}</span>
+              ${
+                ingredients
+                  ? `<span class="mini-pill is-toggle">${ingredients.length} ingr. ${icon("chevronDown", 11, "pill-chevron")}</span>`
+                  : isPortion
+                    ? `<span class="mini-pill">Porzione</span>`
+                    : ""
+              }
+              ${f.brand ? `<span class="item-brand">${escapeHtml(f.brand)}</span>` : ""}
+            </div>
+            <div class="item-sub">
+              <span class="item-sub-kcal">${f.kcal100} kcal</span>
+              <span>${isPortion ? "/porz." : "/100g"}</span>
+              <span>P ${f.prot100} · C ${f.carb100} · G ${f.fat100}</span>
+            </div>
+            ${
+              f.barcode
+                ? `<div class="item-barcode">${icon("barcode", 12)}<span>${escapeHtml(f.barcode)}</span></div>`
+                : ""
+            }
           </div>
-          <div class="item-sub">
-            <span class="item-sub-kcal">${f.kcal100} kcal</span>
-            <span>${isPortion ? "/porz." : "/100g"}</span>
-            <span>P ${f.prot100} · C ${f.carb100} · G ${f.fat100}</span>
+          <div class="item-actions">
+            <button type="button" class="icon-btn accent" data-action="quick-log" data-id="${escapeHtml(f.id)}" aria-label="Aggiungi al diario">
+              ${icon("plus", 16)}
+            </button>
+            <button type="button" class="icon-btn subtle" data-action="edit-food" data-id="${escapeHtml(f.id)}" aria-label="Modifica alimento">
+              ${icon("edit", 16)}
+            </button>
+            <button type="button" class="icon-btn subtle danger" data-action="delete-food" data-id="${escapeHtml(f.id)}" aria-label="Elimina alimento">
+              ${icon("trash", 16)}
+            </button>
           </div>
-          ${
-            f.barcode
-              ? `<div class="item-barcode">${icon("barcode", 12)}<span>${escapeHtml(f.barcode)}</span></div>`
-              : ""
-          }
         </div>
-        <div class="item-actions">
-          <button type="button" class="icon-btn accent" data-action="quick-log" data-id="${escapeHtml(f.id)}" aria-label="Aggiungi al diario">
-            ${icon("plus", 16)}
-          </button>
-          <button type="button" class="icon-btn subtle" data-action="edit-food" data-id="${escapeHtml(f.id)}" aria-label="Modifica alimento">
-            ${icon("edit", 16)}
-          </button>
-          <button type="button" class="icon-btn subtle danger" data-action="delete-food" data-id="${escapeHtml(f.id)}" aria-label="Elimina alimento">
-            ${icon("trash", 16)}
-          </button>
-        </div>
+        ${ingredients ? `<div class="${isExpanded ? "" : "hidden"}" data-details-for="${escapeHtml(f.id)}">${renderIngredientsBreakdown(ingredients, 1)}</div>` : ""}
       </div>`;
     })
     .join("");
@@ -1291,6 +1368,7 @@ function bindEvents() {
   $("btn-today").addEventListener("click", goToday);
   $("current-date").addEventListener("change", () => {
     exitComposeMode();
+    expandedDiaryIds.clear();
     renderDiary();
   });
 
@@ -1455,6 +1533,17 @@ function bindEvents() {
       return;
     }
 
+    if (action === "toggle-diary-details") {
+      if (expandedDiaryIds.has(id)) expandedDiaryIds.delete(id);
+      else expandedDiaryIds.add(id);
+      const row = target.closest(".item-row");
+      const open = expandedDiaryIds.has(id);
+      row?.classList.toggle("is-expanded", open);
+      target.setAttribute("aria-expanded", String(open));
+      row?.querySelector(`[data-details-for="${CSS.escape(id)}"]`)?.classList.toggle("hidden", !open);
+      return;
+    }
+
     if (action === "edit-log") {
       const entry = (getLogsDb()[dateStr] || []).find((i) => i.entryId === id);
       if (!entry) return;
@@ -1477,6 +1566,7 @@ function bindEvents() {
       );
     } else if (action === "delete-log") {
       if (deleteLogEntry(dateStr, id)) {
+        expandedDiaryIds.delete(id);
         renderDiary();
         showToast("Voce eliminata");
       }
@@ -1493,6 +1583,18 @@ function bindEvents() {
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const { action, id } = btn.dataset;
+
+    if (action === "toggle-db-details") {
+      if (expandedDbIds.has(id)) expandedDbIds.delete(id);
+      else expandedDbIds.add(id);
+      const row = btn.closest(".item-row");
+      const open = expandedDbIds.has(id);
+      row?.classList.toggle("is-expanded", open);
+      btn.setAttribute("aria-expanded", String(open));
+      row?.querySelector(`[data-details-for="${CSS.escape(id)}"]`)?.classList.toggle("hidden", !open);
+      return;
+    }
+
     const food = getFoodsDb()[id];
 
     if (action === "quick-log" && food) {
@@ -1510,6 +1612,7 @@ function bindEvents() {
       }
     } else if (action === "delete-food") {
       if (deleteFood(id)) {
+        expandedDbIds.delete(id);
         renderDbList();
         renderSettingsStats();
         showToast("Alimento eliminato");
@@ -1620,5 +1723,6 @@ async function init() {
   await initFolderSync();
   await checkRepoSeedDb();
 }
+
 
 init();
