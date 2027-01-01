@@ -1,4 +1,4 @@
-const CACHE_NAME = "kcaly-v8";
+const CACHE_NAME = "kcaly-v9";
 
 const APP_SHELL = [
   "./",
