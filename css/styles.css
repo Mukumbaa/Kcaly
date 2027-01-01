@@ -1170,6 +1170,32 @@ input::placeholder { color: #52525b; }
   color: var(--dim);
 }
 
+.version-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 15px;
+}
+.version-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.version-lbl {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.version-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: var(--surface-2);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
 /* Bottom Navigation */
 .bottom-nav {
   position: fixed;

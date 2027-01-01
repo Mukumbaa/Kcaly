@@ -56,16 +56,147 @@ let storagePersisted = null;
 let isComposeMode = false;
 const selectedLogIds = new Set();
 
-// Stato del Compositore di Piatti (Alimenti o pre-caricato da Diario)
+// Stato del Compositore di Piatti
 let composerEditFoodId = "";
-let composerItems = []; // [{ uid, foodId, name, brand, unit, qty, kcal100, prot100, carb100, fat100 }]
+let composerItems = [];
+
+// Stato Service Worker & versione letta da CACHE_NAME
+let swReg = null;
+let appVersion = "—";
+let pendingReload = false;
+let isReloading = false;
 
 const $ = (id) => document.getElementById(id);
 
+function isAnySheetOpen() {
+  return (
+    !$("editor-backdrop").classList.contains("hidden") ||
+    !$("composer-backdrop").classList.contains("hidden")
+  );
+}
+
 function syncBodyScrollLock() {
-  const editorOpen = !$("editor-backdrop").classList.contains("hidden");
-  const composerOpen = !$("composer-backdrop").classList.contains("hidden");
-  document.body.classList.toggle("sheet-open", editorOpen || composerOpen);
+  const open = isAnySheetOpen();
+  document.body.classList.toggle("sheet-open", open);
+  if (!open && pendingReload && !isReloading) {
+    isReloading = true;
+    window.location.reload();
+  }
+}
+
+function setAppVersion(version) {
+  if (!version) return;
+  appVersion = String(version);
+  const el = $("app-version");
+  if (el) el.textContent = appVersion;
+}
+
+async function querySwVersion() {
+  const controller = navigator.serviceWorker?.controller;
+  if (controller) {
+    controller.postMessage({ type: "GET_VERSION" });
+    return;
+  }
+  // Fallback diretto da Cache Storage se il controller non è ancora attivo
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      const found = keys.find((k) => k.startsWith("macrotrack-"));
+      if (found) setAppVersion(found);
+    }
+  } catch (_) {}
+}
+
+function triggerReloadForUpdate() {
+  if (isReloading) return;
+  if (isAnySheetOpen()) {
+    pendingReload = true;
+    showToast("Aggiornamento pronto: chiudi il pannello");
+    return;
+  }
+  isReloading = true;
+  window.location.reload();
+}
+
+function setupServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+
+  const hadController = Boolean(navigator.serviceWorker.controller);
+
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    const data = event.data;
+    if (!data) return;
+
+    if (data.type === "VERSION") {
+      setAppVersion(data.version);
+    } else if (data.type === "FORCE_UPDATE_DONE") {
+      if (data.version) setAppVersion(data.version);
+      if (data.ok) {
+        showToast("File aggiornati, riavvio...");
+        setTimeout(() => {
+          isReloading = true;
+          window.location.reload();
+        }, 350);
+      } else {
+        showToast("Impossibile aggiornare (sei offline?)");
+      }
+    }
+  });
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    querySwVersion();
+    // Al primo avvio non serve ricaricare; agli aggiornamenti successivi ricarica coi file nuovi
+    if (hadController) {
+      triggerReloadForUpdate();
+    }
+  });
+
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        swReg = reg;
+        querySwVersion();
+
+        if (reg.waiting) {
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        }
+
+        reg.addEventListener("updatefound", () => {
+          const worker = reg.installing;
+          if (!worker) return;
+          worker.addEventListener("statechange", () => {
+            if (worker.state === "installed" && navigator.serviceWorker.controller) {
+              worker.postMessage({ type: "SKIP_WAITING" });
+            }
+          });
+        });
+
+        reg.update().catch(() => {});
+      })
+      .catch(() => {});
+  });
+}
+
+async function handleManualUpdate() {
+  if (!navigator.onLine) {
+    showToast("Sei offline: impossibile aggiornare");
+    return;
+  }
+  showToast("Controllo aggiornamenti...");
+  try {
+    if (swReg) {
+      await swReg.update();
+    }
+    const controller = navigator.serviceWorker?.controller;
+    if (controller) {
+      controller.postMessage({ type: "FORCE_UPDATE" });
+    } else {
+      window.location.reload();
+    }
+  } catch (_) {
+    showToast("Errore durante l'aggiornamento");
+  }
 }
 
 // --- NAVIGAZIONE ---
@@ -350,10 +481,6 @@ function openComposer({ items = [], name = "", editFoodId = "" } = {}) {
   $("composer-backdrop").classList.remove("hidden");
   syncBodyScrollLock();
   $("meal-composer").querySelector(".composer-scroll").scrollTop = 0;
-
-  if (!name) {
-    setTimeout(() => $("composer-name").focus(), 180);
-  }
 }
 
 function closeComposer() {
@@ -684,10 +811,6 @@ function openEditor(food, sourceType, mode = "log", existingLog = null) {
   $("editor-backdrop").classList.remove("hidden");
   syncBodyScrollLock();
   $("food-editor").scrollTop = 0;
-
-  if (!food.name && sourceType !== "off") {
-    setTimeout(() => $("edit-name").focus(), 180);
-  }
 }
 
 function closeEditor() {
@@ -1047,6 +1170,7 @@ function renderSettingsStats() {
   $("stat-days").textContent = daysCount;
   $("stat-persist").textContent =
     storagePersisted === true ? "Protetto" : storagePersisted === false ? "Standard" : "—";
+  $("app-version").textContent = appVersion;
 }
 
 function renderSettings() {
@@ -1058,6 +1182,7 @@ function renderSettings() {
   updateGoalsCalcHint();
   renderSettingsStats();
   renderSyncUI(getSyncState());
+  querySwVersion();
 }
 
 function renderSyncUI(state) {
@@ -1269,12 +1394,9 @@ function bindEvents() {
     renderComposerSelected();
     renderComposerCatalog();
 
-    // Focus rapido sulla quantità dell'ingrediente appena aggiunto
     const qtyInput = $("composer-selected-list").querySelector(`[data-qty-uid="${CSS.escape(newItem.uid)}"]`);
     if (qtyInput) {
       qtyInput.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      qtyInput.focus();
-      qtyInput.select();
     }
   });
 
@@ -1459,10 +1581,21 @@ function bindEvents() {
     }
   });
 
-  window.addEventListener("online", updateOnlineStatus);
+  // Pulsante aggiornamento forzato in Impostazioni
+  $("btn-force-update").addEventListener("click", handleManualUpdate);
+
+  // Stato rete, check aggiornamenti e sicurezza fotocamera in background
+  window.addEventListener("online", () => {
+    updateOnlineStatus();
+    swReg?.update().catch(() => {});
+  });
   window.addEventListener("offline", updateOnlineStatus);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) closeScanner();
+    if (document.hidden) {
+      closeScanner();
+    } else if (navigator.onLine) {
+      swReg?.update().catch(() => {});
+    }
   });
 }
 
@@ -1481,12 +1614,7 @@ async function init() {
   bindEvents();
   updateOnlineStatus();
   goToday();
-
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    });
-  }
+  setupServiceWorker();
 
   storagePersisted = await initPersistentStorage();
   await initFolderSync();
