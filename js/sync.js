@@ -4,7 +4,7 @@ import { getLocalDateStr } from "./utils.js";
 const IDB_NAME = "macrotrack_fs_v1";
 const IDB_STORE = "handles";
 const HANDLE_KEY = "sync_dir_handle";
-const SYNC_FILENAME = "macrotrack-db.json";
+const SYNC_FILENAME = "kcaly-db.json";
 
 let dirHandle = null;
 let status = "disconnected"; // disconnected | pending | ok | syncing | error
@@ -286,7 +286,7 @@ export function downloadManualBackup() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `macrotrack-backup-${getLocalDateStr()}.json`;
+  a.download = `kcaly-backup-${getLocalDateStr()}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -1,6 +1,6 @@
 {
-  "name": "MacroTrack",
-  "short_name": "MacroTrack",
+  "name": "Kcaly",
+  "short_name": "Kcaly",
   "description": "Tracker calorie e macro offline-first con scanner barcode e sincronizzazione locale",
   "start_url": "./",
   "scope": "./",

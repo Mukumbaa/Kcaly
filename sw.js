@@ -1,4 +1,4 @@
-const CACHE_NAME = "macrotrack-v6";
+const CACHE_NAME = "kcaly-v7";
 
 const APP_SHELL = [
   "./",

@@ -101,7 +101,7 @@ async function querySwVersion() {
   try {
     if ("caches" in window) {
       const keys = await caches.keys();
-      const found = keys.find((k) => k.startsWith("macrotrack-"));
+      const found = keys.find((k) => k.startsWith("kcaly-"));
       if (found) setAppVersion(found);
     }
   } catch (_) {}
