@@ -44,15 +44,25 @@ import {
   fetchOpenFoodFacts
 } from "./scanner.js";
 
-let editorMode = "log"; // "log" | "db-only"
+const WEEKDAYS_IT = ["D", "L", "M", "M", "G", "V", "S"];
+
+let editorMode = "log"; // "log" | "quick-log" | "db-only"
+let editorUnit = "100g"; // "100g" | "portion"
+let editorSourceType = "new";
 let storagePersisted = null;
 
-// --- ELEMENTI DOM ---
+// Stato selezione "Pasto composto"
+let isComposeMode = false;
+const selectedLogIds = new Set();
+
 const $ = (id) => document.getElementById(id);
 
 // --- NAVIGAZIONE ---
 function switchTab(tab) {
-  if (tab !== "diary") closeScanner();
+  if (tab !== "diary") {
+    closeScanner();
+    exitComposeMode();
+  }
   document.querySelectorAll(".tab-view").forEach((el) => el.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach((el) => el.classList.remove("active"));
   $(`tab-${tab}`).classList.add("active");
@@ -72,14 +82,112 @@ function getActiveDate() {
   return today;
 }
 
-function goToday() {
-  $("current-date").value = getLocalDateStr();
+function goToDate(dateStr) {
+  exitComposeMode();
+  $("current-date").value = dateStr;
   renderDiary();
 }
 
+function goToday() {
+  goToDate(getLocalDateStr());
+}
+
 function stepDate(delta) {
-  $("current-date").value = shiftDateStr(getActiveDate(), delta);
+  goToDate(shiftDateStr(getActiveDate(), delta));
+}
+
+// --- PASTO COMPOSTO ---
+function enterComposeMode() {
+  isComposeMode = true;
+  selectedLogIds.clear();
   renderDiary();
+}
+
+function exitComposeMode() {
+  if (!isComposeMode && selectedLogIds.size === 0) return;
+  isComposeMode = false;
+  selectedLogIds.clear();
+}
+
+function updateComposeBar(entries) {
+  const toggleBtn = $("btn-toggle-compose");
+  const bar = $("compose-bar");
+
+  if (entries.length < 2) {
+    if (isComposeMode) {
+      isComposeMode = false;
+      selectedLogIds.clear();
+    }
+    toggleBtn.classList.add("hidden");
+    bar.classList.add("hidden");
+    return;
+  }
+
+  toggleBtn.classList.remove("hidden");
+  toggleBtn.classList.toggle("is-active", isComposeMode);
+
+  if (!isComposeMode) {
+    bar.classList.add("hidden");
+    return;
+  }
+
+  // Rimuove eventuali ID non più presenti nella giornata
+  const validIds = new Set(entries.map((e) => e.entryId));
+  for (const id of selectedLogIds) {
+    if (!validIds.has(id)) selectedLogIds.delete(id);
+  }
+
+  const chosen = entries.filter((e) => selectedLogIds.has(e.entryId));
+  const count = chosen.length;
+
+  let sumKcal = 0, sumProt = 0, sumCarb = 0, sumFat = 0;
+  for (const e of chosen) {
+    sumKcal += Number(e.kcal) || 0;
+    sumProt += Number(e.prot) || 0;
+    sumCarb += Number(e.carb) || 0;
+    sumFat += Number(e.fat) || 0;
+  }
+
+  $("compose-count").textContent = `${count} ${count === 1 ? "selezionata" : "selezionate"}`;
+  $("compose-totals").textContent =
+    count > 0
+      ? `${Math.round(sumKcal)} kcal · P ${round1(sumProt)} · C ${round1(sumCarb)} · G ${round1(sumFat)}`
+      : "Tocca le voci da unire";
+  $("btn-compose-save").disabled = count === 0;
+  bar.classList.remove("hidden");
+}
+
+function saveComposedMeal() {
+  const entries = getLogsDb()[getActiveDate()] || [];
+  const chosen = entries.filter((e) => selectedLogIds.has(e.entryId));
+  if (chosen.length === 0) return;
+
+  let sumKcal = 0, sumProt = 0, sumCarb = 0, sumFat = 0;
+  for (const e of chosen) {
+    sumKcal += Number(e.kcal) || 0;
+    sumProt += Number(e.prot) || 0;
+    sumCarb += Number(e.carb) || 0;
+    sumFat += Number(e.fat) || 0;
+  }
+
+  exitComposeMode();
+  renderDiary();
+
+  openEditor(
+    {
+      id: "",
+      unit: "portion",
+      barcode: "",
+      name: "",
+      brand: "",
+      kcal100: round1(sumKcal),
+      prot100: round1(sumProt),
+      carb100: round1(sumCarb),
+      fat100: round1(sumFat)
+    },
+    "compose",
+    "db-only"
+  );
 }
 
 // --- SCANNER ---
@@ -151,7 +259,7 @@ async function lookupBarcode(rawBarcode) {
   }
 
   openEditor(
-    { id: barcode, barcode, name: "", brand: "", kcal100: "", prot100: "", carb100: "", fat100: "" },
+    { id: barcode, barcode, unit: "100g", name: "", brand: "", kcal100: "", prot100: "", carb100: "", fat100: "" },
     "new",
     "log"
   );
@@ -181,33 +289,110 @@ async function handleRefetchOff() {
   showToast("Dati caricati da Open Food Facts");
 }
 
-// --- EDITOR ALIMENTO ---
-function openNewCustomFood() {
+// --- EDITOR (BOTTOM SHEET) ---
+function applyUnitUI(unit, resetQty = false) {
+  editorUnit = unit === "portion" ? "portion" : "100g";
+
+  document.querySelectorAll("#unit-toggle .seg-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.unit === editorUnit);
+  });
+
+  const isPortion = editorUnit === "portion";
+  const hasBarcode = Boolean($("edit-barcode").value.trim());
+
+  $("values-section-label").textContent = isPortion
+    ? "Valori per 1 porzione"
+    : "Valori per 100g";
+  $("edit-name").placeholder = isPortion
+    ? "Es. Colazione, Pranzo fuori"
+    : "Es. Pasta integrale";
+
+  $("edit-brand-wrap").classList.toggle("hidden", isPortion);
+  $("name-brand-row").className = isPortion ? "form-grid-1" : "form-grid-2";
+  $("edit-barcode-wrap").classList.toggle("hidden", isPortion && !hasBarcode);
+  $("refetch-off-wrap").classList.toggle(
+    "hidden",
+    !(editorSourceType === "local" && hasBarcode && !isPortion)
+  );
+
+  $("edit-qty-label").textContent = isPortion ? "Porzioni *" : "Quantità (g) *";
+
+  const chips = isPortion
+    ? [
+        { val: "0.5", label: "0.5" },
+        { val: "1", label: "1" },
+        { val: "1.5", label: "1.5" },
+        { val: "2", label: "2" },
+        { val: "3", label: "3" }
+      ]
+    : [
+        { val: "30", label: "30g" },
+        { val: "50", label: "50g" },
+        { val: "80", label: "80g" },
+        { val: "100", label: "100g" },
+        { val: "150", label: "150g" },
+        { val: "200", label: "200g" }
+      ];
+
+  $("quick-grams").innerHTML = chips
+    .map((c) => `<button type="button" class="chip" data-qty="${c.val}">${c.label}</button>`)
+    .join("");
+
+  if (resetQty) {
+    $("edit-grams").value = isPortion ? "1" : "100";
+  }
+
+  if (editorMode !== "db-only") {
+    updateLivePreview();
+  }
+}
+
+function openNewCustomFood(mode = "log") {
   closeScanner();
   openEditor(
-    { id: "", barcode: "", name: "", brand: "", kcal100: "", prot100: "", carb100: "", fat100: "" },
+    { id: "", barcode: "", unit: "100g", name: "", brand: "", kcal100: "", prot100: "", carb100: "", fat100: "" },
     "new",
-    "log"
+    mode
+  );
+}
+
+function openQuickEntry() {
+  closeScanner();
+  openEditor(
+    { id: "", barcode: "", unit: "portion", name: "", brand: "", kcal100: "", prot100: "", carb100: "", fat100: "" },
+    "quick",
+    "quick-log"
   );
 }
 
 function openEditor(food, sourceType, mode = "log", existingLog = null) {
   editorMode = mode;
+  editorSourceType = sourceType;
+
   const tag = $("editor-source-tag");
   tag.className = "source-tag";
 
-  if (sourceType === "local") {
+  if (sourceType === "compose") {
+    tag.classList.add("tag-local");
+    tag.innerHTML = `${icon("layers", 13)}<span>Pasto composto</span>`;
+  } else if (mode === "db-only") {
+    tag.classList.add(sourceType === "local" ? "tag-local" : "tag-new");
+    tag.innerHTML =
+      sourceType === "local"
+        ? `${icon("database", 13)}<span>Modifica in Alimenti</span>`
+        : `${icon("plus", 13)}<span>Nuovo in Alimenti</span>`;
+  } else if (sourceType === "quick") {
+    tag.classList.add("tag-new");
+    tag.innerHTML = `${icon("zap", 13)}<span>Aggiunta rapida</span>`;
+  } else if (sourceType === "local") {
     tag.classList.add("tag-local");
     tag.innerHTML = `${icon("database", 13)}<span>Database locale</span>`;
-    $("refetch-off-wrap").classList.toggle("hidden", !food.barcode);
   } else if (sourceType === "off") {
     tag.classList.add("tag-off");
     tag.innerHTML = `${icon("globe", 13)}<span>Open Food Facts</span>`;
-    $("refetch-off-wrap").classList.add("hidden");
   } else {
     tag.classList.add("tag-new");
     tag.innerHTML = `${icon("plus", 13)}<span>Nuovo alimento</span>`;
-    $("refetch-off-wrap").classList.add("hidden");
   }
 
   $("edit-food-id").value = food.id ?? "";
@@ -220,28 +405,63 @@ function openEditor(food, sourceType, mode = "log", existingLog = null) {
   $("edit-carb100").value = food.carb100 ?? "";
   $("edit-fat100").value = food.fat100 ?? "";
 
+  const unit = food.unit === "portion" ? "portion" : "100g";
+
   if (mode === "db-only") {
     $("grams-section").classList.add("hidden");
     $("preview-box").classList.add("hidden");
-    $("btn-save-food-text").textContent = "Aggiorna alimento";
+    $("save-db-wrap").classList.add("hidden");
+    $("btn-save-food-text").textContent =
+      sourceType === "local" ? "Aggiorna alimento" : "Salva in Alimenti";
   } else {
     $("grams-section").classList.remove("hidden");
     $("preview-box").classList.remove("hidden");
-    $("edit-grams").value = existingLog ? existingLog.grams : 100;
-    $("btn-save-food-text").textContent = existingLog ? "Aggiorna voce" : "Salva e aggiungi";
-    updateLivePreview();
+    $("save-db-wrap").classList.remove("hidden");
+
+    const defaultQty = unit === "portion" ? 1 : 100;
+    $("edit-grams").value = existingLog
+      ? (existingLog.qty ?? existingLog.grams ?? defaultQty)
+      : defaultQty;
+
+    const saveDbCheckbox = $("edit-save-db");
+    const saveDbLabel = $("edit-save-db-label");
+    const alreadyInDb = Boolean(food.id && getFoodsDb()[food.id]);
+
+    if (alreadyInDb) {
+      saveDbCheckbox.checked = false;
+      saveDbLabel.textContent = "Aggiorna anche in Alimenti";
+    } else if (mode === "quick-log") {
+      saveDbCheckbox.checked = false;
+      saveDbLabel.textContent = "Salva anche in Alimenti per riutilizzarlo";
+    } else {
+      saveDbCheckbox.checked = true;
+      saveDbLabel.textContent = "Salva anche in Alimenti";
+    }
+
+    $("btn-save-food-text").textContent = existingLog
+      ? "Aggiorna voce"
+      : "Aggiungi al diario";
   }
 
-  $("food-editor").classList.remove("hidden");
-  $("food-editor").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  applyUnitUI(unit, false);
+
+  $("editor-backdrop").classList.remove("hidden");
+  document.body.classList.add("sheet-open");
+  $("food-editor").scrollTop = 0;
+
+  if (!food.name && sourceType !== "off") {
+    setTimeout(() => $("edit-name").focus(), 180);
+  }
 }
 
 function closeEditor() {
-  $("food-editor").classList.add("hidden");
+  $("editor-backdrop").classList.add("hidden");
+  document.body.classList.remove("sheet-open");
 }
 
 function updateLivePreview() {
-  const factor = parseNum($("edit-grams").value) / 100;
+  const qty = parseNum($("edit-grams").value);
+  const factor = editorUnit === "portion" ? qty : qty / 100;
   const kcal = Math.round(parseNum($("edit-kcal100").value) * factor);
   const prot = round1(parseNum($("edit-prot100").value) * factor);
   const carb = round1(parseNum($("edit-carb100").value) * factor);
@@ -252,61 +472,165 @@ function updateLivePreview() {
 function handleSaveFood() {
   const name = $("edit-name").value.trim();
   if (!name) {
-    showToast("Inserisci il nome dell'alimento");
+    showToast("Inserisci un nome");
     $("edit-name").focus();
     return;
   }
 
   const prevFoodId = $("edit-food-id").value.trim();
   const existingLogId = $("edit-log-id").value.trim();
-
-  const savedFood = saveFood(
-    {
-      name,
-      brand: $("edit-brand").value.trim(),
-      barcode: $("edit-barcode").value.trim(),
-      kcal100: parseNum($("edit-kcal100").value),
-      prot100: parseNum($("edit-prot100").value),
-      carb100: parseNum($("edit-carb100").value),
-      fat100: parseNum($("edit-fat100").value)
-    },
-    prevFoodId
-  );
+  const kcal100 = parseNum($("edit-kcal100").value);
+  const prot100 = parseNum($("edit-prot100").value);
+  const carb100 = parseNum($("edit-carb100").value);
+  const fat100 = parseNum($("edit-fat100").value);
+  const brand = editorUnit === "portion" ? "" : $("edit-brand").value.trim();
+  const barcode = $("edit-barcode").value.trim();
 
   if (editorMode === "db-only") {
+    saveFood(
+      { unit: editorUnit, name, brand, barcode, kcal100, prot100, carb100, fat100 },
+      prevFoodId
+    );
     closeEditor();
     renderDbList();
     renderSettingsStats();
-    showToast("Alimento aggiornato");
+    showToast(
+      editorSourceType === "compose"
+        ? "Pasto composto salvato in Alimenti"
+        : prevFoodId
+          ? "Alimento aggiornato"
+          : "Salvato in Alimenti"
+    );
     return;
   }
 
-  const grams = parseNum($("edit-grams").value);
-  if (grams <= 0) {
-    showToast("Inserisci una quantità maggiore di 0");
+  const qty = parseNum($("edit-grams").value);
+  if (qty <= 0) {
+    showToast(editorUnit === "portion" ? "Inserisci almeno una porzione" : "Inserisci grammi > 0");
     $("edit-grams").focus();
     return;
+  }
+
+  let linkedFoodId = prevFoodId;
+  if ($("edit-save-db").checked) {
+    const savedFood = saveFood(
+      { unit: editorUnit, name, brand, barcode, kcal100, prot100, carb100, fat100 },
+      prevFoodId
+    );
+    linkedFoodId = savedFood.id;
   }
 
   saveLogEntry(
     getActiveDate(),
     {
-      foodId: savedFood.id,
-      barcode: savedFood.barcode,
-      name: savedFood.name,
-      brand: savedFood.brand,
-      grams,
-      kcal100: savedFood.kcal100,
-      prot100: savedFood.prot100,
-      carb100: savedFood.carb100,
-      fat100: savedFood.fat100
+      foodId: linkedFoodId,
+      unit: editorUnit,
+      barcode,
+      name,
+      brand,
+      qty,
+      kcal100,
+      prot100,
+      carb100,
+      fat100
     },
     existingLogId
   );
 
   closeEditor();
   renderDiary();
-  showToast(existingLogId ? "Voce aggiornata" : "Aggiunto al diario");
+  if ($("tab-db").classList.contains("active")) renderDbList();
+  renderSettingsStats();
+  showToast(
+    existingLogId
+      ? "Voce aggiornata"
+      : $("edit-save-db").checked
+        ? "Salvato e aggiunto al diario"
+        : "Aggiunto al diario"
+  );
+}
+
+// --- MEDIA & GRAFICO 7 GIORNI ---
+function renderWeekChart(activeDate, logs, goalKcal) {
+  const safeGoal = Math.max(1, Number(goalKcal) || 2000);
+  const days = [];
+  let sumLogged = 0;
+  let loggedCount = 0;
+  let maxVal = safeGoal;
+
+  for (let i = -6; i <= 0; i++) {
+    const dStr = shiftDateStr(activeDate, i);
+    const list = Array.isArray(logs[dStr]) ? logs[dStr] : [];
+    const total = list.reduce((acc, e) => acc + (Number(e.kcal) || 0), 0);
+    const [y, m, d] = dStr.split("-").map(Number);
+    const dow = new Date(y, m - 1, d).getDay();
+
+    if (list.length > 0 && total > 0) {
+      sumLogged += total;
+      loggedCount += 1;
+    }
+    if (total > maxVal) maxVal = total;
+
+    days.push({
+      dateStr: dStr,
+      dayNum: d,
+      monthNum: m,
+      label: WEEKDAYS_IT[dow],
+      kcal: total,
+      hasData: list.length > 0 && total > 0
+    });
+  }
+
+  const avgEl = $("week-avg-val");
+  const countEl = $("week-days-count");
+  const diffEl = $("week-diff-badge");
+
+  if (loggedCount > 0) {
+    const avg = Math.round(sumLogged / loggedCount);
+    const diff = avg - Math.round(safeGoal);
+    avgEl.textContent = `${avg} kcal`;
+    countEl.textContent = `(${loggedCount} ${loggedCount === 1 ? "g" : "gg"})`;
+    diffEl.textContent = `${diff > 0 ? "+" : ""}${diff} vs ob.`;
+    diffEl.className = `week-diff ${diff > safeGoal * 0.02 ? "is-over" : "is-ok"}`;
+  } else {
+    avgEl.textContent = "—";
+    countEl.textContent = "";
+    diffEl.textContent = "Nessun dato";
+    diffEl.className = "week-diff";
+  }
+
+  const BAR_MAX_PX = 44;
+  const scaleMax = Math.max(maxVal * 1.06, safeGoal * 1.08);
+  const goalPx = Math.round((safeGoal / scaleMax) * BAR_MAX_PX);
+  const goalLineBottom = 18 + goalPx; // 14px label + 4px gap
+
+  const barsHtml = days
+    .map((day) => {
+      const h = day.hasData ? Math.max(5, Math.round((day.kcal / scaleMax) * BAR_MAX_PX)) : 3;
+      const isOver = day.hasData && day.kcal > safeGoal * 1.02;
+      const isActive = day.dateStr === activeDate;
+      const dLabel = `${String(day.dayNum).padStart(2, "0")}/${String(day.monthNum).padStart(2, "0")}`;
+      const aria = `${dLabel}: ${Math.round(day.kcal)} kcal`;
+      return `
+        <button
+          type="button"
+          class="week-day-btn ${isActive ? "is-active" : ""}"
+          data-week-date="${day.dateStr}"
+          aria-label="${aria}"
+          title="${aria}"
+        >
+          <span class="week-bar-slot">
+            <span class="week-bar ${day.hasData ? (isOver ? "is-over" : "") : "is-empty"}" style="height:${h}px"></span>
+          </span>
+          <span class="week-lbl">${day.label}</span>
+        </button>`;
+    })
+    .join("");
+
+  $("week-chart").innerHTML = `
+    <div class="week-goal-line" style="bottom:${goalLineBottom}px" aria-hidden="true"></div>
+    ${barsHtml}
+  `;
 }
 
 // --- RENDERING DIARIO ---
@@ -320,7 +644,8 @@ function setBar(elId, val, goal, baseClass) {
 
 function renderDiary() {
   const dateStr = getActiveDate();
-  const entries = getLogsDb()[dateStr] || [];
+  const logs = getLogsDb();
+  const entries = logs[dateStr] || [];
   const goals = getGoals();
 
   let totKcal = 0, totProt = 0, totCarb = 0, totFat = 0;
@@ -354,7 +679,10 @@ function renderDiary() {
   setBar("bar-carb", totCarb, goals.carb, "fill-amber");
   setBar("bar-fat", totFat, goals.fat, "fill-rose");
 
-  $("entries-count").textContent = `${entries.length} ${entries.length === 1 ? "voce" : "voci"}`;
+  renderWeekChart(dateStr, logs, goals.kcal);
+
+  $("entries-count").textContent = entries.length;
+  updateComposeBar(entries);
 
   const listEl = $("diary-list");
   if (entries.length === 0) {
@@ -363,17 +691,39 @@ function renderDiary() {
   }
 
   listEl.innerHTML = entries
-    .map(
-      (e) => `
+    .map((e) => {
+      const qtyVal = e.qty ?? e.grams ?? (e.unit === "portion" ? 1 : 100);
+      const qtyLabel = e.unit === "portion" ? `${qtyVal} porz.` : `${qtyVal}g`;
+      const isSelected = selectedLogIds.has(e.entryId);
+
+      if (isComposeMode) {
+        return `
+        <div class="item-row is-selectable ${isSelected ? "is-selected" : ""}" data-action="toggle-select" data-id="${escapeHtml(e.entryId)}" role="checkbox" aria-checked="${isSelected}">
+          <span class="select-check">${isSelected ? icon("check", 13) : ""}</span>
+          <div class="item-main">
+            <div class="item-title">
+              <span>${escapeHtml(e.name)}</span>
+              ${e.brand ? `<span class="item-brand">${escapeHtml(e.brand)}</span>` : ""}
+            </div>
+            <div class="item-sub">
+              <span class="item-sub-kcal">${Math.round(e.kcal)} kcal</span>
+              <span>${qtyLabel}</span>
+              <span>P ${e.prot} · C ${e.carb} · G ${e.fat}</span>
+            </div>
+          </div>
+        </div>`;
+      }
+
+      return `
       <div class="item-row">
         <div class="item-main">
           <div class="item-title">
-            ${escapeHtml(e.name)}
+            <span>${escapeHtml(e.name)}</span>
             ${e.brand ? `<span class="item-brand">${escapeHtml(e.brand)}</span>` : ""}
           </div>
           <div class="item-sub">
             <span class="item-sub-kcal">${Math.round(e.kcal)} kcal</span>
-            <span>${e.grams}g</span>
+            <span>${qtyLabel}</span>
             <span>P ${e.prot} · C ${e.carb} · G ${e.fat}</span>
           </div>
         </div>
@@ -385,8 +735,8 @@ function renderDiary() {
             ${icon("trash", 16)}
           </button>
         </div>
-      </div>`
-    )
+      </div>`;
+    })
     .join("");
 }
 
@@ -414,17 +764,19 @@ function renderDbList() {
   }
 
   listEl.innerHTML = filtered
-    .map(
-      (f) => `
+    .map((f) => {
+      const isPortion = f.unit === "portion";
+      return `
       <div class="item-row">
         <div class="item-main">
           <div class="item-title">
-            ${escapeHtml(f.name)}
+            <span>${escapeHtml(f.name)}</span>
+            ${isPortion ? `<span class="mini-pill">Porzione</span>` : ""}
             ${f.brand ? `<span class="item-brand">${escapeHtml(f.brand)}</span>` : ""}
           </div>
           <div class="item-sub">
             <span class="item-sub-kcal">${f.kcal100} kcal</span>
-            <span>/100g</span>
+            <span>${isPortion ? "/porz." : "/100g"}</span>
             <span>P ${f.prot100} · C ${f.carb100} · G ${f.fat100}</span>
           </div>
           ${
@@ -444,8 +796,8 @@ function renderDbList() {
             ${icon("trash", 16)}
           </button>
         </div>
-      </div>`
-    )
+      </div>`;
+    })
     .join("");
 }
 
@@ -483,7 +835,6 @@ function renderSyncUI(state) {
   const banner = $("sync-banner");
   const bannerText = $("sync-banner-text");
 
-  // Header status pill
   headerPill.className = "status-pill";
   if (state.status === "disconnected") {
     headerPill.classList.add("hidden");
@@ -501,7 +852,6 @@ function renderSyncUI(state) {
     headerText.textContent = "Errore";
   }
 
-  // Banner one-tap riattivazione permesso cartella
   if (state.status === "pending" && state.folderName) {
     bannerText.textContent = `Riattiva sync con "${state.folderName}"`;
     banner.classList.remove("hidden");
@@ -509,7 +859,6 @@ function renderSyncUI(state) {
     banner.classList.add("hidden");
   }
 
-  // Sezione impostazioni
   $("sync-unsupported-msg").classList.toggle("hidden", state.supported);
   $("sync-supported-controls").classList.toggle("hidden", !state.supported);
 
@@ -557,12 +906,10 @@ function refreshAllViews() {
 
 // --- EVENT LISTENERS & DELEGATION ---
 function bindEvents() {
-  // Bottom nav
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
 
-  // Header & Banner sync
   $("header-sync-btn").addEventListener("click", async () => {
     const st = getSyncState();
     if (st.status === "pending") {
@@ -586,11 +933,37 @@ function bindEvents() {
   $("btn-prev-day").addEventListener("click", () => stepDate(-1));
   $("btn-next-day").addEventListener("click", () => stepDate(1));
   $("btn-today").addEventListener("click", goToday);
-  $("current-date").addEventListener("change", renderDiary);
+  $("current-date").addEventListener("change", () => {
+    exitComposeMode();
+    renderDiary();
+  });
 
-  // Actions
+  // Tap sulle barre del grafico 7 giorni
+  $("week-chart").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-week-date]");
+    if (!btn) return;
+    goToDate(btn.dataset.weekDate);
+  });
+
+  // Pasto composto controls
+  $("btn-toggle-compose").addEventListener("click", () => {
+    if (isComposeMode) {
+      exitComposeMode();
+      renderDiary();
+    } else {
+      enterComposeMode();
+    }
+  });
+  $("btn-compose-cancel").addEventListener("click", () => {
+    exitComposeMode();
+    renderDiary();
+  });
+  $("btn-compose-save").addEventListener("click", saveComposedMeal);
+
+  // Diary action buttons
   $("btn-open-scanner").addEventListener("click", openScanner);
-  $("btn-open-custom").addEventListener("click", openNewCustomFood);
+  $("btn-open-quick").addEventListener("click", openQuickEntry);
+  $("btn-open-custom").addEventListener("click", () => openNewCustomFood("log"));
   $("btn-close-scanner").addEventListener("click", closeScanner);
   $("btn-manual-barcode").addEventListener("click", handleManualBarcode);
   $("manual-barcode").addEventListener("keydown", (e) => {
@@ -598,33 +971,57 @@ function bindEvents() {
   });
   $("scan-file-input").addEventListener("change", handleScanFile);
 
-  // Editor
+  // Editor bottom sheet
   $("btn-close-editor").addEventListener("click", closeEditor);
+  $("editor-backdrop").addEventListener("click", (e) => {
+    if (e.target === $("editor-backdrop")) closeEditor();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("editor-backdrop").classList.contains("hidden")) {
+      closeEditor();
+    }
+  });
+
+  $("unit-toggle").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn || btn.dataset.unit === editorUnit) return;
+    applyUnitUI(btn.dataset.unit, true);
+  });
+
   $("btn-refetch-off").addEventListener("click", handleRefetchOff);
   $("btn-save-food").addEventListener("click", handleSaveFood);
   ["edit-kcal100", "edit-prot100", "edit-carb100", "edit-fat100", "edit-grams"].forEach((id) => {
     $(id).addEventListener("input", updateLivePreview);
   });
   $("quick-grams").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-grams]");
+    const btn = e.target.closest("[data-qty]");
     if (!btn) return;
-    $("edit-grams").value = btn.dataset.grams;
+    $("edit-grams").value = btn.dataset.qty;
     updateLivePreview();
   });
 
   // Delegation: Diario
   $("diary-list").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-action]");
-    if (!btn) return;
-    const { action, id } = btn.dataset;
+    const target = e.target.closest("[data-action]");
+    if (!target) return;
+    const { action, id } = target.dataset;
     const dateStr = getActiveDate();
+
+    if (action === "toggle-select") {
+      if (selectedLogIds.has(id)) selectedLogIds.delete(id);
+      else selectedLogIds.add(id);
+      renderDiary();
+      return;
+    }
 
     if (action === "edit-log") {
       const entry = (getLogsDb()[dateStr] || []).find((i) => i.entryId === id);
       if (!entry) return;
+      const inDb = Boolean(entry.foodId && getFoodsDb()[entry.foodId]);
       openEditor(
         {
-          id: entry.foodId,
+          id: entry.foodId || "",
+          unit: entry.unit || "100g",
           barcode: entry.barcode || "",
           name: entry.name,
           brand: entry.brand || "",
@@ -633,8 +1030,8 @@ function bindEvents() {
           carb100: entry.carb100,
           fat100: entry.fat100
         },
-        "local",
-        "log",
+        inDb ? "local" : "quick",
+        entry.unit === "portion" && !inDb ? "quick-log" : "log",
         entry
       );
     } else if (action === "delete-log") {
@@ -647,8 +1044,7 @@ function bindEvents() {
 
   // DB tab
   $("btn-db-new").addEventListener("click", () => {
-    switchTab("diary");
-    openNewCustomFood();
+    openNewCustomFood("db-only");
   });
   $("db-search").addEventListener("input", renderDbList);
 
@@ -663,7 +1059,6 @@ function bindEvents() {
       switchTab("diary");
       openEditor(food, "local", "log");
     } else if (action === "edit-food" && food) {
-      switchTab("diary");
       openEditor(food, "local", "db-only");
     } else if (action === "delete-food") {
       if (deleteFood(id)) {

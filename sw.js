@@ -1,4 +1,4 @@
-const CACHE_NAME = "macrotrack-v2";
+const CACHE_NAME = "macrotrack-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -38,7 +38,6 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
 
-  // Non intercettare API esterne né il file opzionale di auto-import nel repo
   if (
     url.hostname.includes("openfoodfacts.org") ||
     url.pathname.endsWith("/data/db.json")
@@ -46,8 +45,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // File dell'app (same-origin): Network-First per ricevere subito gli aggiornamenti
-  // da GitHub Pages, con fallback istantaneo alla cache quando sei offline.
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req)
@@ -69,7 +66,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Risorse CDN versionate (es. html5-qrcode@2.3.8): Cache-First
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

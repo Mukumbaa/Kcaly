@@ -106,14 +106,31 @@
           </div>
         </div>
 
-        <div class="action-grid">
-          <button type="button" id="btn-open-scanner" class="btn btn-primary">
+        <!-- MEDIA 7 GIORNI -->
+        <div class="card week-card" aria-label="Media kcal ultimi 7 giorni">
+          <div class="week-head">
+            <div class="week-avg-wrap">
+              <span class="week-title">Media 7gg</span>
+              <strong id="week-avg-val" class="week-avg-val">—</strong>
+              <span id="week-days-count" class="week-days-count"></span>
+            </div>
+            <span id="week-diff-badge" class="week-diff"></span>
+          </div>
+          <div id="week-chart" class="week-chart"></div>
+        </div>
+
+        <div class="action-grid-3">
+          <button type="button" id="btn-open-scanner" class="btn btn-primary btn-tile">
             <span data-icon="camera" data-size="18"></span>
             <span>Scansiona</span>
           </button>
-          <button type="button" id="btn-open-custom" class="btn btn-secondary">
+          <button type="button" id="btn-open-quick" class="btn btn-secondary btn-tile">
+            <span data-icon="zap" data-size="18"></span>
+            <span>Rapido</span>
+          </button>
+          <button type="button" id="btn-open-custom" class="btn btn-secondary btn-tile">
             <span data-icon="plus" data-size="18"></span>
-            <span>Aggiungi cibo</span>
+            <span>Cibo</span>
           </button>
         </div>
 
@@ -141,94 +158,30 @@
           </label>
         </div>
 
-        <!-- EDITOR ALIMENTO -->
-        <div id="food-editor" class="card panel hidden">
-          <div class="panel-head">
-            <span id="editor-source-tag" class="source-tag tag-local">
-              <span data-icon="database" data-size="13"></span>
-              <span id="editor-source-text">Database locale</span>
-            </span>
-            <button type="button" id="btn-close-editor" class="icon-btn subtle" aria-label="Chiudi editor">
-              <span data-icon="x" data-size="18"></span>
-            </button>
-          </div>
-
-          <div id="refetch-off-wrap" class="mb-sm hidden">
-            <button type="button" id="btn-refetch-off" class="btn btn-ghost btn-sm btn-full">
-              <span data-icon="refresh" data-size="14"></span>
-              <span>Aggiorna valori da Open Food Facts</span>
-            </button>
-          </div>
-
-          <input type="hidden" id="edit-food-id" />
-          <input type="hidden" id="edit-log-id" />
-
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label for="edit-name">Nome *</label>
-              <input type="text" id="edit-name" placeholder="Es. Pasta integrale" autocomplete="off" />
-            </div>
-            <div class="form-group">
-              <label for="edit-brand">Marca</label>
-              <input type="text" id="edit-brand" placeholder="Opzionale" autocomplete="off" />
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="edit-barcode">Codice a barre</label>
-            <input type="text" id="edit-barcode" inputmode="numeric" placeholder="Vuoto per alimenti sfusi" autocomplete="off" />
-          </div>
-
-          <div class="section-label">Valori per 100g</div>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label for="edit-kcal100">Kcal</label>
-              <input type="text" id="edit-kcal100" inputmode="decimal" placeholder="0" />
-            </div>
-            <div class="form-group">
-              <label for="edit-prot100">Proteine (g)</label>
-              <input type="text" id="edit-prot100" inputmode="decimal" placeholder="0" />
-            </div>
-            <div class="form-group">
-              <label for="edit-carb100">Carboidrati (g)</label>
-              <input type="text" id="edit-carb100" inputmode="decimal" placeholder="0" />
-            </div>
-            <div class="form-group">
-              <label for="edit-fat100">Grassi (g)</label>
-              <input type="text" id="edit-fat100" inputmode="decimal" placeholder="0" />
-            </div>
-          </div>
-
-          <div id="grams-section" class="form-group mt-sm">
-            <label for="edit-grams">Quantità (g) *</label>
-            <input type="text" id="edit-grams" inputmode="decimal" value="100" />
-            <div class="chips-row" id="quick-grams">
-              <button type="button" class="chip" data-grams="30">30g</button>
-              <button type="button" class="chip" data-grams="50">50g</button>
-              <button type="button" class="chip" data-grams="80">80g</button>
-              <button type="button" class="chip" data-grams="100">100g</button>
-              <button type="button" class="chip" data-grams="150">150g</button>
-              <button type="button" class="chip" data-grams="200">200g</button>
-            </div>
-          </div>
-
-          <div id="preview-box" class="preview-strip">
-            <span class="preview-label">Totale porzione</span>
-            <span id="preview-text" class="preview-value">0 kcal · P 0g · C 0g · G 0g</span>
-          </div>
-
-          <button type="button" id="btn-save-food" class="btn btn-primary btn-full">
-            <span data-icon="check" data-size="16"></span>
-            <span id="btn-save-food-text">Salva e aggiungi</span>
-          </button>
-        </div>
-
         <!-- LISTA PASTI -->
         <div class="card list-card">
           <div class="card-head">
-            <h2 class="card-title">Oggi</h2>
-            <span id="entries-count" class="card-count">0 elementi</span>
+            <h2 class="card-title">Pasti registrati <span id="entries-count" class="muted-inline">0</span></h2>
+            <button type="button" id="btn-toggle-compose" class="btn btn-ghost btn-xs hidden">
+              <span data-icon="layers" data-size="13"></span>
+              <span>Componi</span>
+            </button>
           </div>
+
+          <div id="compose-bar" class="compose-bar hidden">
+            <div class="compose-summary">
+              <strong id="compose-count">0 selezionate</strong>
+              <span id="compose-totals" class="compose-totals">Tocca le voci da unire</span>
+            </div>
+            <div class="compose-actions">
+              <button type="button" id="btn-compose-cancel" class="btn btn-ghost btn-xs">Annulla</button>
+              <button type="button" id="btn-compose-save" class="btn btn-primary btn-xs" disabled>
+                <span data-icon="check" data-size="13"></span>
+                <span>Salva porzione</span>
+              </button>
+            </div>
+          </div>
+
           <div id="diary-list" class="item-list"></div>
         </div>
       </section>
@@ -387,6 +340,95 @@
         <span>Impostazioni</span>
       </button>
     </nav>
+  </div>
+
+  <!-- BOTTOM SHEET EDITOR (Condiviso da Diario e Alimenti) -->
+  <div id="editor-backdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editor-source-tag">
+    <div id="food-editor" class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+
+      <div class="panel-head">
+        <span id="editor-source-tag" class="source-tag tag-local">
+          <span data-icon="database" data-size="13"></span>
+          <span>Database locale</span>
+        </span>
+        <button type="button" id="btn-close-editor" class="icon-btn subtle" aria-label="Chiudi editor">
+          <span data-icon="x" data-size="18"></span>
+        </button>
+      </div>
+
+      <div id="unit-toggle" class="segmented mb-sm" role="tablist" aria-label="Modalità valori">
+        <button type="button" class="seg-btn active" data-unit="100g">Per 100g</button>
+        <button type="button" class="seg-btn" data-unit="portion">Porzione fissa</button>
+      </div>
+
+      <div id="refetch-off-wrap" class="mb-sm hidden">
+        <button type="button" id="btn-refetch-off" class="btn btn-ghost btn-sm btn-full">
+          <span data-icon="refresh" data-size="14"></span>
+          <span>Aggiorna valori da Open Food Facts</span>
+        </button>
+      </div>
+
+      <input type="hidden" id="edit-food-id" />
+      <input type="hidden" id="edit-log-id" />
+
+      <div id="name-brand-row" class="form-grid-2">
+        <div class="form-group">
+          <label for="edit-name">Nome *</label>
+          <input type="text" id="edit-name" placeholder="Es. Pasta integrale" autocomplete="off" />
+        </div>
+        <div class="form-group" id="edit-brand-wrap">
+          <label for="edit-brand">Marca</label>
+          <input type="text" id="edit-brand" placeholder="Opzionale" autocomplete="off" />
+        </div>
+      </div>
+
+      <div class="form-group" id="edit-barcode-wrap">
+        <label for="edit-barcode">Codice a barre</label>
+        <input type="text" id="edit-barcode" inputmode="numeric" placeholder="Vuoto per alimenti sfusi" autocomplete="off" />
+      </div>
+
+      <div id="values-section-label" class="section-label">Valori per 100g</div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label for="edit-kcal100">Kcal</label>
+          <input type="text" id="edit-kcal100" inputmode="decimal" placeholder="0" />
+        </div>
+        <div class="form-group">
+          <label for="edit-prot100">Proteine (g)</label>
+          <input type="text" id="edit-prot100" inputmode="decimal" placeholder="0" />
+        </div>
+        <div class="form-group">
+          <label for="edit-carb100">Carboidrati (g)</label>
+          <input type="text" id="edit-carb100" inputmode="decimal" placeholder="0" />
+        </div>
+        <div class="form-group">
+          <label for="edit-fat100">Grassi (g)</label>
+          <input type="text" id="edit-fat100" inputmode="decimal" placeholder="0" />
+        </div>
+      </div>
+
+      <div id="grams-section" class="form-group mt-sm">
+        <label id="edit-qty-label" for="edit-grams">Quantità (g) *</label>
+        <input type="text" id="edit-grams" inputmode="decimal" value="100" />
+        <div class="chips-row" id="quick-grams"></div>
+      </div>
+
+      <label id="save-db-wrap" class="checkbox-row mt-sm">
+        <input type="checkbox" id="edit-save-db" />
+        <span id="edit-save-db-label">Salva anche in Alimenti</span>
+      </label>
+
+      <div id="preview-box" class="preview-strip">
+        <span class="preview-label">Totale</span>
+        <span id="preview-text" class="preview-value">0 kcal · P 0g · C 0g · G 0g</span>
+      </div>
+
+      <button type="button" id="btn-save-food" class="btn btn-primary btn-full">
+        <span data-icon="check" data-size="16"></span>
+        <span id="btn-save-food-text">Salva e aggiungi</span>
+      </button>
+    </div>
   </div>
 
   <!-- Elemento dedicato per scansione barcode da file -->

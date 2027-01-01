@@ -1,6 +1,6 @@
 import { round1, genId } from "./utils.js";
 
-// Chiavi compatibili con la versione precedente (nessuna perdita di dati)
+// Chiavi compatibili con le versioni precedenti (nessuna perdita di dati)
 const KEY_FOODS = "macrotrack_foods_v1";
 const KEY_LOGS = "macrotrack_logs_v1";
 const KEY_GOALS = "macrotrack_goals_v1";
@@ -75,16 +75,19 @@ export function saveFood(foodData, previousId = "") {
   const now = new Date().toISOString();
   const db = getFoodsDb();
   const meta = getMeta();
-  const barcode = String(foodData.barcode || "").trim();
-  const foodId = barcode || previousId || genId("custom");
+  const unit = foodData.unit === "portion" ? "portion" : "100g";
+  const barcode = unit === "100g" ? String(foodData.barcode || "").trim() : String(foodData.barcode || "").trim();
+  const foodId = barcode || previousId || genId(unit === "portion" ? "meal" : "custom");
 
   if (previousId && previousId !== foodId && db[previousId]) {
     delete db[previousId];
     meta.deletedFoods[previousId] = now;
   }
 
+  // Quando unit === "portion", kcal100/prot100/carb100/fat100 rappresentano 1 porzione fissa
   const saved = {
     id: foodId,
+    unit,
     barcode,
     name: String(foodData.name || "").trim(),
     brand: String(foodData.brand || "").trim(),
@@ -123,17 +126,20 @@ export function saveLogEntry(dateStr, entryData, existingEntryId = "") {
   const meta = getMeta();
   if (!Array.isArray(logs[dateStr])) logs[dateStr] = [];
 
+  const unit = entryData.unit === "portion" ? "portion" : "100g";
   const entryId = existingEntryId || genId("log");
-  const grams = round1(entryData.grams);
-  const factor = grams / 100;
+  const qty = round1(entryData.qty ?? entryData.grams ?? (unit === "portion" ? 1 : 100));
+  const factor = unit === "portion" ? qty : qty / 100;
 
   const entry = {
     entryId,
-    foodId: entryData.foodId,
+    foodId: entryData.foodId || "",
+    unit,
     barcode: String(entryData.barcode || "").trim(),
     name: String(entryData.name || "").trim(),
     brand: String(entryData.brand || "").trim(),
-    grams,
+    qty,
+    grams: qty, // retrocompatibilità
     kcal100: round1(entryData.kcal100),
     prot100: round1(entryData.prot100),
     carb100: round1(entryData.carb100),
