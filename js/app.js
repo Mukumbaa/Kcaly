@@ -7,7 +7,8 @@ import {
   escapeHtml,
   showToast,
   beepSuccess,
-  formatTimeShort
+  formatTimeShort,
+  genId
 } from "./utils.js";
 import {
   getFoodsDb,
@@ -51,11 +52,21 @@ let editorUnit = "100g"; // "100g" | "portion"
 let editorSourceType = "new";
 let storagePersisted = null;
 
-// Stato selezione "Pasto composto"
+// Stato selezione rapida nel Diario
 let isComposeMode = false;
 const selectedLogIds = new Set();
 
+// Stato del Compositore di Piatti (Alimenti o pre-caricato da Diario)
+let composerEditFoodId = "";
+let composerItems = []; // [{ uid, foodId, name, brand, unit, qty, kcal100, prot100, carb100, fat100 }]
+
 const $ = (id) => document.getElementById(id);
+
+function syncBodyScrollLock() {
+  const editorOpen = !$("editor-backdrop").classList.contains("hidden");
+  const composerOpen = !$("composer-backdrop").classList.contains("hidden");
+  document.body.classList.toggle("sheet-open", editorOpen || composerOpen);
+}
 
 // --- NAVIGAZIONE ---
 function switchTab(tab) {
@@ -96,7 +107,7 @@ function stepDate(delta) {
   goToDate(shiftDateStr(getActiveDate(), delta));
 }
 
-// --- PASTO COMPOSTO ---
+// --- SELEZIONE RAPIDA DA DIARIO -> APRE IL COMPOSITORE ---
 function enterComposeMode() {
   isComposeMode = true;
   selectedLogIds.clear();
@@ -131,7 +142,6 @@ function updateComposeBar(entries) {
     return;
   }
 
-  // Rimuove eventuali ID non più presenti nella giornata
   const validIds = new Set(entries.map((e) => e.entryId));
   for (const id of selectedLogIds) {
     if (!validIds.has(id)) selectedLogIds.delete(id);
@@ -157,42 +167,271 @@ function updateComposeBar(entries) {
   bar.classList.remove("hidden");
 }
 
-function saveComposedMeal() {
+function openComposerFromDiary() {
   const entries = getLogsDb()[getActiveDate()] || [];
   const chosen = entries.filter((e) => selectedLogIds.has(e.entryId));
   if (chosen.length === 0) return;
 
-  let sumKcal = 0, sumProt = 0, sumCarb = 0, sumFat = 0;
-  for (const e of chosen) {
-    sumKcal += Number(e.kcal) || 0;
-    sumProt += Number(e.prot) || 0;
-    sumCarb += Number(e.carb) || 0;
-    sumFat += Number(e.fat) || 0;
-  }
+  const prefilled = chosen.map((e) => ({
+    uid: genId("ing"),
+    foodId: e.foodId || "",
+    name: e.name,
+    brand: e.brand || "",
+    unit: e.unit === "portion" ? "portion" : "100g",
+    qty: round1(e.qty ?? e.grams ?? (e.unit === "portion" ? 1 : 100)),
+    kcal100: round1(e.kcal100),
+    prot100: round1(e.prot100),
+    carb100: round1(e.carb100),
+    fat100: round1(e.fat100)
+  }));
 
   exitComposeMode();
   renderDiary();
 
-  openEditor(
+  openComposer({ items: prefilled, name: "", editFoodId: "" });
+}
+
+// --- COMPOSITORE DI PIATTI ---
+function computeIngredientTotals(item) {
+  const qty = parseNum(item.qty);
+  const factor = item.unit === "portion" ? qty : qty / 100;
+  return {
+    kcal: (Number(item.kcal100) || 0) * factor,
+    prot: (Number(item.prot100) || 0) * factor,
+    carb: (Number(item.carb100) || 0) * factor,
+    fat: (Number(item.fat100) || 0) * factor
+  };
+}
+
+function computeComposerTotals() {
+  let kcal = 0, prot = 0, carb = 0, fat = 0;
+  for (const item of composerItems) {
+    const t = computeIngredientTotals(item);
+    kcal += t.kcal;
+    prot += t.prot;
+    carb += t.carb;
+    fat += t.fat;
+  }
+  return {
+    kcal: round1(kcal),
+    prot: round1(prot),
+    carb: round1(carb),
+    fat: round1(fat)
+  };
+}
+
+function updateComposerTotalsUI() {
+  const totals = computeComposerTotals();
+  $("composer-selected-count").textContent = composerItems.length;
+  $("composer-totals").textContent =
+    `${Math.round(totals.kcal)} kcal · P ${totals.prot}g · C ${totals.carb}g · G ${totals.fat}g`;
+  $("btn-composer-save").disabled = composerItems.length === 0;
+}
+
+function renderComposerSelected() {
+  const listEl = $("composer-selected-list");
+  if (composerItems.length === 0) {
+    listEl.innerHTML = `<div class="composer-empty">Nessun ingrediente scelto. Aggiungili dalla lista qui sotto.</div>`;
+    updateComposerTotalsUI();
+    return;
+  }
+
+  listEl.innerHTML = composerItems
+    .map((item) => {
+      const t = computeIngredientTotals(item);
+      const isPortion = item.unit === "portion";
+      return `
+      <div class="composer-ing-row" data-uid="${escapeHtml(item.uid)}">
+        <div class="composer-ing-info">
+          <div class="composer-ing-name">${escapeHtml(item.name)}</div>
+          <div class="composer-ing-sub" data-ing-sub="${escapeHtml(item.uid)}">
+            ${Math.round(t.kcal)} kcal · P ${round1(t.prot)} · C ${round1(t.carb)} · G ${round1(t.fat)}
+          </div>
+        </div>
+        <div class="composer-qty-wrap">
+          <input
+            type="text"
+            class="composer-qty-input"
+            inputmode="decimal"
+            value="${escapeHtml(item.qty)}"
+            data-qty-uid="${escapeHtml(item.uid)}"
+            aria-label="Quantità di ${escapeHtml(item.name)}"
+          />
+          <span class="composer-unit-lbl">${isPortion ? "porz." : "g"}</span>
+        </div>
+        <button type="button" class="icon-btn subtle danger" data-remove-uid="${escapeHtml(item.uid)}" aria-label="Rimuovi">
+          ${icon("x", 15)}
+        </button>
+      </div>`;
+    })
+    .join("");
+
+  updateComposerTotalsUI();
+}
+
+function renderComposerCatalog() {
+  const allFoods = Object.values(getFoodsDb())
+    .filter((f) => f && f.id !== composerEditFoodId)
+    .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+
+  const q = $("composer-search").value.trim().toLowerCase();
+  const filtered = q
+    ? allFoods.filter(
+        (f) =>
+          (f.name || "").toLowerCase().includes(q) ||
+          (f.brand || "").toLowerCase().includes(q) ||
+          (f.barcode || "").toLowerCase().includes(q)
+      )
+    : allFoods;
+
+  const listEl = $("composer-catalog-list");
+  if (allFoods.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">Aggiungi prima qualche alimento nell'archivio.</div>`;
+    return;
+  }
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">Nessun alimento trovato.</div>`;
+    return;
+  }
+
+  const usedIds = new Set(composerItems.map((i) => i.foodId).filter(Boolean));
+
+  listEl.innerHTML = filtered
+    .map((f) => {
+      const isPortion = f.unit === "portion";
+      const inUse = usedIds.has(f.id);
+      return `
+      <div class="composer-cat-row">
+        <div class="item-main">
+          <div class="item-title">
+            <span>${escapeHtml(f.name)}</span>
+            ${isPortion ? `<span class="mini-pill">Porzione</span>` : ""}
+            ${f.brand ? `<span class="item-brand">${escapeHtml(f.brand)}</span>` : ""}
+          </div>
+          <div class="item-sub">
+            <span class="item-sub-kcal">${f.kcal100} kcal</span>
+            <span>${isPortion ? "/porz." : "/100g"}</span>
+            <span>P ${f.prot100} · C ${f.carb100} · G ${f.fat100}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="icon-btn ${inUse ? "subtle" : "accent"}"
+          data-add-food-id="${escapeHtml(f.id)}"
+          aria-label="${inUse ? "Già aggiunto" : "Aggiungi"} ${escapeHtml(f.name)}"
+          ${inUse ? "disabled" : ""}
+        >
+          ${icon(inUse ? "check" : "plus", 16)}
+        </button>
+      </div>`;
+    })
+    .join("");
+}
+
+function openComposer({ items = [], name = "", editFoodId = "" } = {}) {
+  closeScanner();
+  closeEditor();
+
+  composerEditFoodId = editFoodId;
+  composerItems = items.map((i) => ({ ...i }));
+
+  $("composer-title").innerHTML = editFoodId
+    ? `${icon("layers", 13)}<span>Modifica piatto composto</span>`
+    : `${icon("layers", 13)}<span>Componi piatto</span>`;
+  $("composer-name").value = name;
+  $("composer-search").value = "";
+  $("composer-log-today").checked = false;
+  $("composer-save-text").textContent = editFoodId ? "Aggiorna piatto" : "Salva in Alimenti";
+  $("btn-composer-manual").classList.toggle("hidden", !editFoodId);
+
+  renderComposerSelected();
+  renderComposerCatalog();
+
+  $("composer-backdrop").classList.remove("hidden");
+  syncBodyScrollLock();
+  $("meal-composer").querySelector(".composer-scroll").scrollTop = 0;
+
+  if (!name) {
+    setTimeout(() => $("composer-name").focus(), 180);
+  }
+}
+
+function closeComposer() {
+  $("composer-backdrop").classList.add("hidden");
+  syncBodyScrollLock();
+}
+
+function handleSaveComposer() {
+  const name = $("composer-name").value.trim();
+  if (!name) {
+    showToast("Inserisci il nome del piatto");
+    $("composer-name").focus();
+    return;
+  }
+  if (composerItems.length === 0) {
+    showToast("Aggiungi almeno un ingrediente");
+    return;
+  }
+
+  for (const item of composerItems) {
+    const qty = parseNum(item.qty);
+    if (qty <= 0) {
+      showToast(`Inserisci la quantità per "${item.name}"`);
+      return;
+    }
+    item.qty = round1(qty);
+  }
+
+  const totals = computeComposerTotals();
+  const saved = saveFood(
     {
-      id: "",
+      unit: "portion",
+      name,
+      brand: "",
+      barcode: "",
+      kcal100: totals.kcal,
+      prot100: totals.prot,
+      carb100: totals.carb,
+      fat100: totals.fat,
+      ingredients: composerItems
+    },
+    composerEditFoodId
+  );
+
+  const alsoLogToday = $("composer-log-today").checked;
+  if (alsoLogToday) {
+    saveLogEntry(getActiveDate(), {
+      foodId: saved.id,
       unit: "portion",
       barcode: "",
-      name: "",
+      name: saved.name,
       brand: "",
-      kcal100: round1(sumKcal),
-      prot100: round1(sumProt),
-      carb100: round1(sumCarb),
-      fat100: round1(sumFat)
-    },
-    "compose",
-    "db-only"
+      qty: 1,
+      kcal100: saved.kcal100,
+      prot100: saved.prot100,
+      carb100: saved.carb100,
+      fat100: saved.fat100
+    });
+  }
+
+  closeComposer();
+  renderDiary();
+  if ($("tab-db").classList.contains("active")) renderDbList();
+  renderSettingsStats();
+
+  showToast(
+    alsoLogToday
+      ? "Piatto salvato e aggiunto al diario"
+      : composerEditFoodId
+        ? "Piatto aggiornato"
+        : "Piatto salvato in Alimenti"
   );
 }
 
 // --- SCANNER ---
 async function openScanner() {
   closeEditor();
+  closeComposer();
   $("scanner-box").classList.remove("hidden");
   $("scanner-box").scrollIntoView({ behavior: "smooth", block: "nearest" });
   await startCameraScanner(
@@ -372,10 +611,7 @@ function openEditor(food, sourceType, mode = "log", existingLog = null) {
   const tag = $("editor-source-tag");
   tag.className = "source-tag";
 
-  if (sourceType === "compose") {
-    tag.classList.add("tag-local");
-    tag.innerHTML = `${icon("layers", 13)}<span>Pasto composto</span>`;
-  } else if (mode === "db-only") {
+  if (mode === "db-only") {
     tag.classList.add(sourceType === "local" ? "tag-local" : "tag-new");
     tag.innerHTML =
       sourceType === "local"
@@ -446,7 +682,7 @@ function openEditor(food, sourceType, mode = "log", existingLog = null) {
   applyUnitUI(unit, false);
 
   $("editor-backdrop").classList.remove("hidden");
-  document.body.classList.add("sheet-open");
+  syncBodyScrollLock();
   $("food-editor").scrollTop = 0;
 
   if (!food.name && sourceType !== "off") {
@@ -456,7 +692,7 @@ function openEditor(food, sourceType, mode = "log", existingLog = null) {
 
 function closeEditor() {
   $("editor-backdrop").classList.add("hidden");
-  document.body.classList.remove("sheet-open");
+  syncBodyScrollLock();
 }
 
 function updateLivePreview() {
@@ -494,13 +730,7 @@ function handleSaveFood() {
     closeEditor();
     renderDbList();
     renderSettingsStats();
-    showToast(
-      editorSourceType === "compose"
-        ? "Pasto composto salvato in Alimenti"
-        : prevFoodId
-          ? "Alimento aggiornato"
-          : "Salvato in Alimenti"
-    );
+    showToast(prevFoodId ? "Alimento aggiornato" : "Salvato in Alimenti");
     return;
   }
 
@@ -602,7 +832,7 @@ function renderWeekChart(activeDate, logs, goalKcal) {
   const BAR_MAX_PX = 44;
   const scaleMax = Math.max(maxVal * 1.06, safeGoal * 1.08);
   const goalPx = Math.round((safeGoal / scaleMax) * BAR_MAX_PX);
-  const goalLineBottom = 18 + goalPx; // 14px label + 4px gap
+  const goalLineBottom = 18 + goalPx;
 
   const barsHtml = days
     .map((day) => {
@@ -766,12 +996,13 @@ function renderDbList() {
   listEl.innerHTML = filtered
     .map((f) => {
       const isPortion = f.unit === "portion";
+      const ingCount = Array.isArray(f.ingredients) ? f.ingredients.length : 0;
       return `
       <div class="item-row">
         <div class="item-main">
           <div class="item-title">
             <span>${escapeHtml(f.name)}</span>
-            ${isPortion ? `<span class="mini-pill">Porzione</span>` : ""}
+            ${isPortion ? `<span class="mini-pill">${ingCount > 0 ? `${ingCount} ingr.` : "Porzione"}</span>` : ""}
             ${f.brand ? `<span class="item-brand">${escapeHtml(f.brand)}</span>` : ""}
           </div>
           <div class="item-sub">
@@ -945,7 +1176,7 @@ function bindEvents() {
     goToDate(btn.dataset.weekDate);
   });
 
-  // Pasto composto controls
+  // Selezione rapida dal Diario -> apre il Compositore precompilato
   $("btn-toggle-compose").addEventListener("click", () => {
     if (isComposeMode) {
       exitComposeMode();
@@ -958,7 +1189,94 @@ function bindEvents() {
     exitComposeMode();
     renderDiary();
   });
-  $("btn-compose-save").addEventListener("click", saveComposedMeal);
+  $("btn-compose-save").addEventListener("click", openComposerFromDiary);
+
+  // Compositore di Piatti
+  $("btn-close-composer").addEventListener("click", closeComposer);
+  $("composer-backdrop").addEventListener("click", (e) => {
+    if (e.target === $("composer-backdrop")) closeComposer();
+  });
+  $("composer-search").addEventListener("input", renderComposerCatalog);
+  $("btn-composer-save").addEventListener("click", handleSaveComposer);
+
+  $("btn-composer-manual").addEventListener("click", () => {
+    if (!composerEditFoodId) return;
+    const food = getFoodsDb()[composerEditFoodId];
+    const totals = computeComposerTotals();
+    const name = $("composer-name").value.trim() || food?.name || "";
+    closeComposer();
+    openEditor(
+      {
+        id: composerEditFoodId,
+        unit: "portion",
+        barcode: "",
+        name,
+        brand: "",
+        kcal100: totals.kcal,
+        prot100: totals.prot,
+        carb100: totals.carb,
+        fat100: totals.fat
+      },
+      "local",
+      "db-only"
+    );
+  });
+
+  // Aggiornamento quantità in-place (senza perdere focus tastiera su Android)
+  $("composer-selected-list").addEventListener("input", (e) => {
+    const input = e.target.closest("[data-qty-uid]");
+    if (!input) return;
+    const uid = input.dataset.qtyUid;
+    const item = composerItems.find((i) => i.uid === uid);
+    if (!item) return;
+    item.qty = input.value;
+    const t = computeIngredientTotals(item);
+    const subEl = $("composer-selected-list").querySelector(`[data-ing-sub="${CSS.escape(uid)}"]`);
+    if (subEl) {
+      subEl.textContent = `${Math.round(t.kcal)} kcal · P ${round1(t.prot)} · C ${round1(t.carb)} · G ${round1(t.fat)}`;
+    }
+    updateComposerTotalsUI();
+  });
+
+  $("composer-selected-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-remove-uid]");
+    if (!btn) return;
+    const uid = btn.dataset.removeUid;
+    composerItems = composerItems.filter((i) => i.uid !== uid);
+    renderComposerSelected();
+    renderComposerCatalog();
+  });
+
+  $("composer-catalog-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-add-food-id]");
+    if (!btn || btn.disabled) return;
+    const food = getFoodsDb()[btn.dataset.addFoodId];
+    if (!food) return;
+    const isPortion = food.unit === "portion";
+    const newItem = {
+      uid: genId("ing"),
+      foodId: food.id,
+      name: food.name,
+      brand: food.brand || "",
+      unit: isPortion ? "portion" : "100g",
+      qty: isPortion ? 1 : 100,
+      kcal100: round1(food.kcal100),
+      prot100: round1(food.prot100),
+      carb100: round1(food.carb100),
+      fat100: round1(food.fat100)
+    };
+    composerItems.push(newItem);
+    renderComposerSelected();
+    renderComposerCatalog();
+
+    // Focus rapido sulla quantità dell'ingrediente appena aggiunto
+    const qtyInput = $("composer-selected-list").querySelector(`[data-qty-uid="${CSS.escape(newItem.uid)}"]`);
+    if (qtyInput) {
+      qtyInput.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      qtyInput.focus();
+      qtyInput.select();
+    }
+  });
 
   // Diary action buttons
   $("btn-open-scanner").addEventListener("click", openScanner);
@@ -977,8 +1295,9 @@ function bindEvents() {
     if (e.target === $("editor-backdrop")) closeEditor();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("editor-backdrop").classList.contains("hidden")) {
-      closeEditor();
+    if (e.key === "Escape") {
+      if (!$("composer-backdrop").classList.contains("hidden")) closeComposer();
+      else if (!$("editor-backdrop").classList.contains("hidden")) closeEditor();
     }
   });
 
@@ -1043,9 +1362,8 @@ function bindEvents() {
   });
 
   // DB tab
-  $("btn-db-new").addEventListener("click", () => {
-    openNewCustomFood("db-only");
-  });
+  $("btn-db-compose").addEventListener("click", () => openComposer());
+  $("btn-db-new").addEventListener("click", () => openNewCustomFood("db-only"));
   $("db-search").addEventListener("input", renderDbList);
 
   // Delegation: Database alimenti
@@ -1059,7 +1377,15 @@ function bindEvents() {
       switchTab("diary");
       openEditor(food, "local", "log");
     } else if (action === "edit-food" && food) {
-      openEditor(food, "local", "db-only");
+      if (food.unit === "portion" && Array.isArray(food.ingredients) && food.ingredients.length > 0) {
+        openComposer({
+          editFoodId: food.id,
+          name: food.name,
+          items: food.ingredients.map((ing) => ({ ...ing, uid: genId("ing") }))
+        });
+      } else {
+        openEditor(food, "local", "db-only");
+      }
     } else if (action === "delete-food") {
       if (deleteFood(id)) {
         renderDbList();
@@ -1133,7 +1459,6 @@ function bindEvents() {
     }
   });
 
-  // Stato rete e sicurezza fotocamera in background
   window.addEventListener("online", updateOnlineStatus);
   window.addEventListener("offline", updateOnlineStatus);
   document.addEventListener("visibilitychange", () => {

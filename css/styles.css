@@ -239,6 +239,13 @@ svg.ico {
   margin-bottom: 10px;
 }
 
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .card-title {
   margin: 0;
   font-size: 0.92rem;
@@ -586,9 +593,13 @@ svg.ico {
   border-color: rgba(16, 185, 129, 0.25);
   color: var(--primary);
 }
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .icon-btn:active { transform: scale(0.95); }
 
-/* Barra Pasto Composto */
+/* Barra Pasto Composto nel Diario */
 .compose-bar {
   display: flex;
   flex-direction: column;
@@ -686,11 +697,143 @@ svg.ico {
   border-radius: 999px;
   background: #3f3f46;
   margin: 0 auto 12px;
+  flex-shrink: 0;
 }
 
 @keyframes sheet-up {
   from { transform: translateY(36px); opacity: 0.5; }
   to { transform: translateY(0); opacity: 1; }
+}
+
+/* Compositore di Piatti */
+.composer-sheet {
+  display: flex;
+  flex-direction: column;
+  height: 90dvh;
+  overflow: hidden;
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+}
+
+.composer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 2px;
+}
+
+.composer-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.composer-selected-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.composer-empty {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--dim);
+}
+
+.composer-ing-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 8px 9px;
+}
+
+.composer-ing-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer-ing-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-ing-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 1px;
+}
+
+.composer-qty-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+input.composer-qty-input {
+  width: 64px;
+  min-height: 36px;
+  padding: 5px 7px;
+  text-align: right;
+  font-size: 0.86rem;
+  font-weight: 600;
+  background: var(--surface);
+}
+
+.composer-unit-lbl {
+  font-size: 0.74rem;
+  color: var(--dim);
+  min-width: 28px;
+}
+
+.composer-catalog-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+
+.composer-cat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 2px;
+  border-top: 1px solid rgba(39, 39, 42, 0.65);
+}
+.composer-cat-row:first-child { border-top: none; }
+
+.composer-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 6px;
+  background: var(--surface);
+}
+
+.composer-log-row {
+  padding: 2px 2px 6px;
+  font-size: 0.8rem;
+}
+
+.composer-preview {
+  margin: 0 0 10px;
+}
+
+.composer-footer-btns {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 /* Segmented control */

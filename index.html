@@ -176,8 +176,8 @@
             <div class="compose-actions">
               <button type="button" id="btn-compose-cancel" class="btn btn-ghost btn-xs">Annulla</button>
               <button type="button" id="btn-compose-save" class="btn btn-primary btn-xs" disabled>
-                <span data-icon="check" data-size="13"></span>
-                <span>Salva porzione</span>
+                <span data-icon="layers" data-size="13"></span>
+                <span>Apri compositore</span>
               </button>
             </div>
           </div>
@@ -191,10 +191,16 @@
         <div class="card">
           <div class="card-head">
             <h2 class="card-title">I miei alimenti <span id="db-count" class="muted-inline">0</span></h2>
-            <button type="button" id="btn-db-new" class="btn btn-primary btn-xs">
-              <span data-icon="plus" data-size="14"></span>
-              <span>Nuovo</span>
-            </button>
+            <div class="head-actions">
+              <button type="button" id="btn-db-compose" class="btn btn-secondary btn-xs">
+                <span data-icon="layers" data-size="13"></span>
+                <span>Componi</span>
+              </button>
+              <button type="button" id="btn-db-new" class="btn btn-primary btn-xs">
+                <span data-icon="plus" data-size="14"></span>
+                <span>Nuovo</span>
+              </button>
+            </div>
           </div>
           <div class="search-wrap">
             <span class="search-icon" data-icon="search" data-size="16"></span>
@@ -428,6 +434,65 @@
         <span data-icon="check" data-size="16"></span>
         <span id="btn-save-food-text">Salva e aggiungi</span>
       </button>
+    </div>
+  </div>
+
+  <!-- BOTTOM SHEET COMPOSITORE DI PIATTI (Da Alimenti o da Diario) -->
+  <div id="composer-backdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="composer-title">
+    <div id="meal-composer" class="sheet-panel composer-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+
+      <div class="panel-head">
+        <span id="composer-title" class="source-tag tag-local">
+          <span data-icon="layers" data-size="13"></span>
+          <span>Componi piatto</span>
+        </span>
+        <button type="button" id="btn-close-composer" class="icon-btn subtle" aria-label="Chiudi compositore">
+          <span data-icon="x" data-size="18"></span>
+        </button>
+      </div>
+
+      <div class="composer-scroll">
+        <div class="form-group">
+          <label for="composer-name">Nome del piatto *</label>
+          <input type="text" id="composer-name" placeholder="Es. Colazione, Risotto pollo" autocomplete="off" />
+        </div>
+
+        <div class="section-label composer-sec-head">
+          <span>Ingredienti scelti</span>
+          <span id="composer-selected-count" class="muted-inline">0</span>
+        </div>
+        <div id="composer-selected-list" class="composer-selected-list"></div>
+
+        <div class="section-label">Aggiungi da Alimenti</div>
+        <div class="search-wrap">
+          <span class="search-icon" data-icon="search" data-size="16"></span>
+          <input type="search" id="composer-search" placeholder="Cerca alimento o porzione..." autocomplete="off" />
+        </div>
+        <div id="composer-catalog-list" class="composer-catalog-list"></div>
+      </div>
+
+      <div class="composer-footer">
+        <label class="checkbox-row composer-log-row">
+          <input type="checkbox" id="composer-log-today" />
+          <span>Aggiungi anche al diario di oggi</span>
+        </label>
+
+        <div class="preview-strip composer-preview">
+          <span class="preview-label">Totale porzione</span>
+          <span id="composer-totals" class="preview-value">0 kcal · P 0g · C 0g · G 0g</span>
+        </div>
+
+        <div class="composer-footer-btns">
+          <button type="button" id="btn-composer-manual" class="btn btn-ghost btn-sm hidden" title="Modifica valori manualmente">
+            <span data-icon="edit" data-size="15"></span>
+          </button>
+          <button type="button" id="btn-composer-save" class="btn btn-primary btn-full" disabled>
+            <span data-icon="check" data-size="16"></span>
+            <span id="composer-save-text">Salva in Alimenti</span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 

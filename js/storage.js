@@ -76,7 +76,7 @@ export function saveFood(foodData, previousId = "") {
   const db = getFoodsDb();
   const meta = getMeta();
   const unit = foodData.unit === "portion" ? "portion" : "100g";
-  const barcode = unit === "100g" ? String(foodData.barcode || "").trim() : String(foodData.barcode || "").trim();
+  const barcode = String(foodData.barcode || "").trim();
   const foodId = barcode || previousId || genId(unit === "portion" ? "meal" : "custom");
 
   if (previousId && previousId !== foodId && db[previousId]) {
@@ -97,6 +97,20 @@ export function saveFood(foodData, previousId = "") {
     fat100: round1(foodData.fat100),
     updatedAt: now
   };
+
+  if (Array.isArray(foodData.ingredients) && foodData.ingredients.length > 0) {
+    saved.ingredients = foodData.ingredients.map((ing) => ({
+      foodId: ing.foodId || "",
+      name: String(ing.name || "").trim(),
+      brand: String(ing.brand || "").trim(),
+      unit: ing.unit === "portion" ? "portion" : "100g",
+      qty: round1(ing.qty),
+      kcal100: round1(ing.kcal100),
+      prot100: round1(ing.prot100),
+      carb100: round1(ing.carb100),
+      fat100: round1(ing.fat100)
+    }));
+  }
 
   db[foodId] = saved;
   delete meta.deletedFoods[foodId];
@@ -139,7 +153,7 @@ export function saveLogEntry(dateStr, entryData, existingEntryId = "") {
     name: String(entryData.name || "").trim(),
     brand: String(entryData.brand || "").trim(),
     qty,
-    grams: qty, // retrocompatibilità
+    grams: qty,
     kcal100: round1(entryData.kcal100),
     prot100: round1(entryData.prot100),
     carb100: round1(entryData.carb100),
@@ -207,7 +221,6 @@ export function exportSnapshot() {
   };
 }
 
-// Merge bidirezionale sicuro per sync cartella, import JSON e auto-seed repo
 export function mergeSnapshot(incoming) {
   if (!incoming || typeof incoming !== "object") return { changed: false };
 
@@ -224,7 +237,6 @@ export function mergeSnapshot(incoming) {
 
   let changed = false;
 
-  // 1. Merge foods
   for (const [id, food] of Object.entries(incFoods)) {
     if (!food || typeof food !== "object" || !food.name) continue;
     const incTime = food.updatedAt || "";
@@ -252,7 +264,6 @@ export function mergeSnapshot(incoming) {
     }
   }
 
-  // 2. Merge logs (per data e per entryId)
   for (const [dateStr, entries] of Object.entries(incLogs)) {
     if (!Array.isArray(entries)) continue;
     const currentList = Array.isArray(localLogs[dateStr]) ? localLogs[dateStr] : [];
@@ -297,7 +308,6 @@ export function mergeSnapshot(incoming) {
     }
   }
 
-  // 3. Merge goals
   let nextGoals = localGoals;
   const incGoalsTime = incMeta.goalsUpdatedAt || "";
   if (incoming.goals && typeof incoming.goals === "object") {

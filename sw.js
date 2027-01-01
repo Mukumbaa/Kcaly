@@ -1,4 +1,4 @@
-const CACHE_NAME = "macrotrack-v4";
+const CACHE_NAME = "macrotrack-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
